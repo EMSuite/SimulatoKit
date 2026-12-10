@@ -48,19 +48,26 @@ extension Multislice {
             let failure = Mutex<(any Error)?>(nil)
             // The workers are GCD threads, where `Task.isCancelled` is always false: they read the calling task's state
             // through its unsafe reference, whose `isCancelled` any thread may read while this closure runs.
+            // Neither the task reference nor `afterSlice` is Sendable, and the workers use both at once. That is this
+            // function's contract (`afterSlice` "runs on the worker"), and `concurrentPerform` returns only when every worker
+            // has. Said to the compiler once, so a consumer's build of the kit carries no warning (SimulatoKit#153).
             withUnsafeCurrentTask { task in
-                DispatchQueue.concurrentPerform(iterations: size) { k in
-                    do {
-                        // Plan k is this worker's alone during the round.
-                        let w = try runCPU(incidents[base + k], potential: potential, transmissions: transmissions,
-                                           planes: [last], fft: workspace.plan(k), propagators: propagators[k],
-                                           afterSlice: { (j: Int) throws -> Void in
-                                               try afterSlice(j)
-                                               if task?.isCancelled == true { throw CancellationError() }
-                                           })[0]
-                        results.withLock { $0[k] = w }
-                    } catch {
-                        failure.withLock { if $0 == nil { $0 = error } }
+                withoutActuallyEscaping(afterSlice) { escapable in
+                    nonisolated(unsafe) let hook = escapable
+                    nonisolated(unsafe) let caller = task
+                    DispatchQueue.concurrentPerform(iterations: size) { k in
+                        do {
+                            // Plan k is this worker's alone during the round.
+                            let w = try runCPU(incidents[base + k], potential: potential, transmissions: transmissions,
+                                               planes: [last], fft: workspace.plan(k), propagators: propagators[k],
+                                               afterSlice: { (j: Int) throws -> Void in
+                                                   try hook(j)
+                                                   if caller?.isCancelled == true { throw CancellationError() }
+                                               })[0]
+                            results.withLock { $0[k] = w }
+                        } catch {
+                            failure.withLock { if $0 == nil { $0 = error } }
+                        }
                     }
                 }
             }
