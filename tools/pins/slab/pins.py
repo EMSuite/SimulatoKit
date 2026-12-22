@@ -26,8 +26,8 @@ abTEM's `orthogonalize_cell(plane=(x, y))` with two vectors fails in 1.0.10 (Unb
 abTEM's cut (ASE's `cut`) wraps fractional coordinates with `% 1.0`; a coordinate a rounding error below zero becomes one
 just below 1, lands on the far face of the new cell and is dropped (Al and Cu [111] lose 1 of 24 atoms). Every reference
 unit must therefore hold det(supercell) times the cell's atoms; where the plain call falls short, the generator calls
-`orthogonalize_cell` again with `origin` moved off the atoms (ORIGIN below) and shifts the result back, and the case
-records `abtem_origin`. The kit takes the new cell's atoms by exact lattice arithmetic and needs no such step.
+`orthogonalize_cell` again with `origin` moved off the atoms (ORIGIN below) and shifts the result back. Which cases need it
+depends on the last bit of a matrix product, so the pins do not record it. The kit takes the new cell's atoms by exact lattice arithmetic and needs no such step.
 
 Run from the repo root:  .venv/bin/python -I -B tools/pins/slab/pins.py
 """
@@ -205,8 +205,19 @@ def reference_unit(atoms, R, repetitions):
         "scale": [float(v) for v in scale],
         "shear": [float(v) for v in shear],
         "strain": float(max(np.max(np.abs(np.abs(scale) - 1)), np.max(np.abs(shear)))),
-        "abtem_origin": [float(v) for v in origin],
     }
+
+
+def in_fixed_order(unit):
+    """The unit with its atoms in one order on every machine: a coordinate on the far face written at 0, then sorted by Z, z,
+    y, x at 1e-6 A. abTEM's own order follows coordinates that tie, so the last bit of a matrix product (the BLAS kernel the
+    CPU gets) decides it. The kit's test compares the atoms as a set."""
+    box = np.array(unit["box"])
+    p = np.array(unit["positions"])
+    p = np.where(p > box - 1e-6, p - box, p)
+    key = np.round(p * 1e6).astype(np.int64)
+    order = np.lexsort((key[:, 0], key[:, 1], key[:, 2], unit["numbers"]))
+    return {**unit, "numbers": [unit["numbers"][i] for i in order], "positions": p[order].tolist()}
 
 
 def ladder(atoms, R):
@@ -283,7 +294,7 @@ def main():
         for n in sorted({5} | ({stop} if stop else set())):
             u = reference_unit(atoms, R, n)
             u.update({"structure": name, "zone": list(uvw), "repetitions": n})
-            units.append(u)
+            units.append(in_fixed_order(u))
             print(f"{name} {uvw} n={n}: box {np.round(u['box'], 4).tolist()} atoms {len(u['numbers'])} "
                   f"strain {u['strain'] * 100:.4f} %")
     pins["units"] = units
