@@ -65,7 +65,7 @@ struct PotentialTests {
 
 @Suite("Metal on the GPU end to end against the CPU path",
        .enabled(if: Multislice.metalIsAvailable,
-                "no Metal device (MTLCreateSystemDefaultDevice() returned nil): the Metal path is not tested here"))
+                "no Metal device: the Metal path is not tested here"))
 struct MetalGPUTests {
     /// The GPU's V against the CPU's (1e−5 × max V), and truth 1 (Σ V ΔxΔy = Σ f(0), 1e−5 relative).
     @Test(arguments: ["A1", "A2", "B1", "D1"])

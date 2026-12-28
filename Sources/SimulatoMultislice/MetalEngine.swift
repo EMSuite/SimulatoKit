@@ -97,15 +97,21 @@ final class MetalEngine: @unchecked Sendable {
     static let shared: MetalEngine? = MetalEngine()
 
     private init?() {
+        #if targetEnvironment(simulator)
+        // The iPad Simulator has a Metal device, and MPSSupportsMTLDevice says yes to it, but MPSGraphDevice(mtlDevice:) raises an
+        // Objective-C exception there, which ends the process. The CPU path runs instead.
+        return nil
+        #else
         guard let device = MTLCreateSystemDefaultDevice(), let queue = device.makeCommandQueue() else { return nil }
         self.device = device
         self.queue = queue
         graphDevice = MPSGraphDevice(mtlDevice: device)
+        #endif
     }
 
     static func require() throws -> MetalEngine {
         guard let e = shared else {
-            throw SimulatoError.metalUnavailable("no Metal device (MTLCreateSystemDefaultDevice() returned nil)")
+            throw SimulatoError.metalUnavailable("no Metal device that this kit can use (none at all, or the iPad Simulator's)")
         }
         return e
     }

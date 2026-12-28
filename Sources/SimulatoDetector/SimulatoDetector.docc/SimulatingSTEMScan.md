@@ -177,4 +177,4 @@ while !run.isComplete {
 }
 ```
 
-A paused run holds the potential it made ready, on the GPU for `.metal`; ``STEMRun/releasePreparation()`` frees them when it is to wait for long.
+A paused run holds the potential it made ready, on the GPU for `.metal`; ``STEMRun/releasePreparation()`` frees it when the scan is to wait for long.

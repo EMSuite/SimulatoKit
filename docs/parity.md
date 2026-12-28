@@ -314,8 +314,7 @@ and parked for later (quiet-run benchmarks #5, real cells #6, FFT path #43). Spe
 - **abTEM's cut drops atoms:** `orthogonalize_cell` cuts with ASE's `cut`, which wraps fractional coordinates with `% 1.0`;
   a coordinate a rounding error below zero lands on the far face of the new cell and is dropped (Al and Cu [111] keep 23
   of 24 atoms in abTEM 1.0.10). The kit takes the new cell's atoms by exact lattice arithmetic (det V × the cell's atoms,
-  checked); the pins call `orthogonalize_cell` with `origin` moved off the atoms where the plain call falls short, and record
-  it (`abtem_origin`).
+  checked); the pins call `orthogonalize_cell` with `origin` moved off the atoms where the plain call falls short.
 - **Partly occupied sites:** refused by the slab builder (`SimulatoError.partialOccupancy`); abTEM has no equivalent.
 - **`WavesDetector` pins:** abTEM 1.0.10's own `probe.scan(..., WavesDetector(gpts=...))` raises a broadcast error; the pins
   use `probe.multislice` then `WavesDetector(gpts).detect`, abTEM's per-wave code.

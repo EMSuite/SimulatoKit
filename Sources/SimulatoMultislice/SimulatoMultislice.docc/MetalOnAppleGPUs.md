@@ -120,4 +120,4 @@ options.metalBatchShapes = .powersOfTwo
 let exits = try Multislice.runBatch([incident], through: potential, backend: .metal, options: options)
 ```
 
-Without a Metal device, `.metal` throws `SimulatoError.metalUnavailable` (SimulatoCore); check ``Multislice/metalIsAvailable`` first.
+Without a Metal device, and in the iPad Simulator, `.metal` throws `SimulatoError.metalUnavailable` (SimulatoCore); check ``Multislice/metalIsAvailable`` first.
