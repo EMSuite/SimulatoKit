@@ -19,6 +19,20 @@ package struct PreparedBatch {
     let grid: Grid
     let energy: Double
     let tilt: SIMD2<Double>
+
+    /// The FFT plans and propagators of a `.cpu` preparation, for the next potential on the same grid; nil on `.metal`.
+    package var workspace: CPUWorkspace? {
+        if case .cpu(_, _, let workspace) = storage { return workspace }
+        return nil
+    }
+
+    /// The slices a wave passes.
+    package var sliceCount: Int {
+        switch storage {
+        case .cpu(let potential, _, _): return potential.slices.count
+        case .metal(let metal): return metal.sliceCount
+        }
+    }
 }
 
 /// The FFT plans (one per worker thread) and the propagators that CPU rounds reuse. One calling thread uses it at a

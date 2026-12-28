@@ -22,11 +22,13 @@ struct MetalScanWaitsTests {
         func scan(batchBytes: Int) throws -> (values: [[Double]], waits: Int) {
             var values: [[Double]] = []
             let counter = WorkCounter()
+            let options = ExecutionOptions(metalBatchBytes: batchBytes)
+            let prepared = try Multislice.prepareBatch(potential, beam: beam, tilt: .zero, backend: .metal, options: options)
             try WorkCounter.$current.withValue(counter) { () throws -> Void in
                 try Multislice.metalScanIntensities(
                     spectrum: probe.centredSpectrum(), positions: positions.count,
                     ramps: { (q: Int) throws -> (x: ComplexField, y: ComplexField) in try probe.shiftRamps(at: positions[q]) },
-                    through: potential, beam: beam, options: ExecutionOptions(metalBatchBytes: batchBytes),
+                    prepared: prepared, options: options,
                     deliver: { (q: Int, v: [Double]) in
                         #expect(q == values.count, "positions in order")
                         values.append(v)

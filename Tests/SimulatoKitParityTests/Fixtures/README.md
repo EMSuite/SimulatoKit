@@ -36,6 +36,7 @@ GPL-3.0-only licence. No fixture is measured data, and the text fixtures carry n
 | `slab-pins.json` | 199.0 KB | `tools/pins/slab/pins.py` | orthogonal units along zone axes, the repetition ladder, the Si [110] slab |
 | `slab-arrays.bin` | 92.2 KB | `tools/pins/slab/pins.py` | |
 | `beam-intensities-pins.json` | 90.1 KB | `tools/pins/beam-intensities/pins.py` | beam intensities by hkl at five thicknesses: Si [110], Si [111], Mg [0001]; the thin Si [110] 002 series |
+| `beam-naming-pins.json` | 274.0 KB | `tools/pins/beam-naming/pins.py` | `index_diffraction_spots` at abTEM's defaults with the higher-order Laue zones: Si [001], [111] and [110], Fe [001], Mg [0001], WS2 [100] |
 | `kirkland-pins.json` | 127.5 KB | `tools/pins/kirkland/pins.py` | the Kirkland parameterisation: f(k²) for Z = 1 to 103, single atoms, the Si [110] slab's exit wave |
 | `kirkland-arrays.bin` | 183.8 KB | `tools/pins/kirkland/pins.py` | (the generator also writes `Sources/SimulatoMultislice/KirklandTable.swift`) |
 | `thermal-sites-pins.json` | 19.7 KB | `tools/pins/thermal-sites/pins.py` | frozen phonons with σ per element and per site (Si, SrTiO₃), σ ↔ B |
