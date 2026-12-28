@@ -3,7 +3,7 @@
 Every committed fixture of the kit lives in this folder and is read by `SimulatoKitParityTests` (the target excludes the
 folder from its sources; the tests open the files by path). Each `*-pins.json` holds the scalars, shapes, versions and the
 index into its `*-arrays.bin` sidecar (float64 little-endian, complex as interleaved re, im), whose sha256 the JSON records.
-34 files, 23.4 MB.
+36 files, 26.2 MB.
 
 Every file is regenerated in place by the generator named in its row, from the repo root with the environment in
 `tools/README.md`: `.venv/bin/python -I -B tools/pins/<subject>/pins.py`. A regeneration that changes an `*-arrays.bin`
@@ -21,8 +21,8 @@ GPL-3.0-only licence. No fixture is measured data, and the text fixtures carry n
 | `slice-3-pins.json` | 7.2 KB | `tools/pins/ctf/pins.py` | CTF kernels and HRTEM images |
 | `slice-3-arrays.bin` | 1.5 MB | `tools/pins/ctf/pins.py` | |
 | `ctf-profiles-pins.json` | 139.3 KB | `tools/pins/ctf-profiles/pins.py` | CTF radial profiles and the CTF's own Scherzer defocus, point resolution and crossover angle |
-| `hrtem-series-pins.json` | 4.6 KB | `tools/pins/hrtem-series/pins.py` | HRTEM image series over defocus and exit planes, one tiled |
-| `hrtem-series-arrays.bin` | 1.3 MB | `tools/pins/hrtem-series/pins.py` | |
+| `hrtem-series-pins.json` | 4.5 KB | `tools/pins/hrtem-series/pins.py` | HRTEM image series over defocus and exit planes, one tiled |
+| `hrtem-series-arrays.bin` | 1.2 MB | `tools/pins/hrtem-series/pins.py` | |
 | `slice-4-pins.json` | 2.6 KB | `tools/pins/sampling-tilt/pins.py` | any grid size, `Potential(sampling:)`, beam tilt |
 | `slice-4-arrays.bin` | 421.9 KB | `tools/pins/sampling-tilt/pins.py` | |
 | `slice-4-scan-pins.json` | 1.3 KB | `tools/pins/scan-patterns/pins.py` | `GridScan(sampling:)`, centre of mass, Gaussian source size |
@@ -33,9 +33,10 @@ GPL-3.0-only licence. No fixture is measured data, and the text fixtures carry n
 | `linescan-arrays.bin` | 46.0 KB | `tools/pins/linescan/pins.py` | |
 | `icom-pins.json` | 3.6 KB | `tools/pins/icom/pins.py` | integrated centre of mass |
 | `icom-arrays.bin` | 41.6 KB | `tools/pins/icom/pins.py` | |
-| `slab-pins.json` | 199.0 KB | `tools/pins/slab/pins.py` | orthogonal units along zone axes, the repetition ladder, the Si [110] slab |
-| `slab-arrays.bin` | 92.2 KB | `tools/pins/slab/pins.py` | |
-| `beam-intensities-pins.json` | 90.1 KB | `tools/pins/beam-intensities/pins.py` | beam intensities by hkl at five thicknesses: Si [110], Si [111], Mg [0001]; the thin Si [110] 002 series |
+| `slab-pins.json` | 193.1 KB | `tools/pins/slab/pins.py` | orthogonal units along zone axes, the repetition ladder, the Si [110] slab |
+| `slab-arrays.bin` | 90.0 KB | `tools/pins/slab/pins.py` | |
+| `beam-intensities-pins.json` | 105.2 KB | `tools/pins/beam-intensities/pins.py` | beam intensities by hkl at five thicknesses: Si [110], Si [111], Mg [0001]; the thin Si [110] 002 series |
+| `beam-matrix-pins.json` | 2.7 MB | `tools/pins/beam-matrix/pins.py` | dynamical beam intensities: 89 cases, thirteen crystals by zone at 80, 200 and 300 kV |
 | `beam-naming-pins.json` | 274.0 KB | `tools/pins/beam-naming/pins.py` | `index_diffraction_spots` at abTEM's defaults with the higher-order Laue zones: Si [001], [111] and [110], Fe [001], Mg [0001], WS2 [100] |
 | `kirkland-pins.json` | 127.5 KB | `tools/pins/kirkland/pins.py` | the Kirkland parameterisation: f(k²) for Z = 1 to 103, single atoms, the Si [110] slab's exit wave |
 | `kirkland-arrays.bin` | 183.8 KB | `tools/pins/kirkland/pins.py` | (the generator also writes `Sources/SimulatoMultislice/KirklandTable.swift`) |

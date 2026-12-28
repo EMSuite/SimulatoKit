@@ -11,7 +11,8 @@ import Synchronization
 import SimulatoCore
 
 enum MetalMultislice {
-    /// Whether a Metal device exists (the tests skip the Metal path with a named reason when it does not).
+    /// Whether there is a Metal device the kit can use: false without one and in the iPad Simulator (the tests then skip the Metal path with a
+    /// named reason).
     static var isAvailable: Bool { MetalEngine.shared != nil }
 }
 

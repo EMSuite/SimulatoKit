@@ -25,7 +25,7 @@ extension ContrastTransferFunction {
     /// image's maximum of `.cpu`.
     /// - Throws: `SimulatoError.invalidAberration` for a non-finite defocus, `ImageOperationError.invalidRepetitions`
     ///   for a tile count below 1 or an image too large, and on `.metal` `SimulatoError.metalUnavailable` without a
-    ///   Metal device.
+    ///   Metal device the kit can use.
     public func images(of waves: [Waves], defocus: [Double], tile: (x: Int, y: Int) = (1, 1), backend: Backend = .cpu,
                        options: ExecutionOptions = .standard) throws -> [[RealField]] {
         if let bad = defocus.first(where: { !$0.isFinite }) {

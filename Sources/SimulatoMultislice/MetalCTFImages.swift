@@ -74,8 +74,8 @@ extension Multislice {
     /// The HRTEM images |IFFT(FFT(ψ) · H_d)|² of one wave's field for each CTF kernel H_d (float64, on the wave's grid),
     /// on Metal in float32, widened to float64; within `MetalAccuracy.registered.intensity` × the image's maximum of
     /// the CPU product. For `ContrastTransferFunction.images(of:defocus:tile:backend:)`.
-    /// - Throws: `SimulatoError.metalUnavailable` without a Metal device or for a batch over the device's largest
-    ///   buffer, `SimulatoError.metalFailure` when a command buffer fails.
+    /// - Throws: `SimulatoError.metalUnavailable` without a Metal device the kit can use or for a batch over the
+    ///   device's largest buffer, `SimulatoError.metalFailure` when a command buffer fails.
     package static func metalCTFIntensities(_ wave: ComplexField, kernels: [ComplexField], grid: Grid,
                                             options: ExecutionOptions = .standard) throws -> [[Double]] {
         try MetalMultislice.ctfIntensities(wave, kernels: kernels, grid: grid, options: options)
