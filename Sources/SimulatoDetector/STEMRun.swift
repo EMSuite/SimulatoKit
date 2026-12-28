@@ -140,8 +140,9 @@ public struct STEMRun: Sendable {
     /// give an image every second, compare the clock with a deadline in it. `ExecutionOptions.progressInterval` limits the
     /// calls of `progress` within one call of `advance`.
     ///
-    /// Between two calls the run holds the built potential of the configuration under way and its transmission functions (on
-    /// the GPU for `.metal`).
+    /// Between two calls the run holds the potential of the configuration under way made ready: on `.cpu` the built potential
+    /// and its transmission functions; on `.metal`, on the GPU, its transmission functions or, where those are not cached
+    /// (`ExecutionOptions.metalTransmissionCacheBytes`), its slices.
     /// Copies of a paused run share them: the first to go on takes them, another builds its own.
     /// - Throws: as ``run(progress:)``.
     public mutating func advance(pausingWhen pause: (SimulationProgress) -> Bool,
@@ -174,9 +175,9 @@ public struct STEMRun: Sendable {
         }
     }
 
-    /// Frees the memory a paused run holds (the potential of its configuration, its transmission functions, FFT
-    /// plans), for every copy of it: for a scan that waits while something else needs the memory. The run goes on from where it paused and builds
-    /// them again.
+    /// Frees what a paused run made and holds, for every copy of it: the transmission functions of its configuration, the
+    /// FFT plans, and the potential when the run built it (one passed in built stays the run's). For a scan that waits while
+    /// something else needs the memory: it goes on from where it paused and makes them again.
     public mutating func releasePreparation() {
         _ = kept?.take()
         kept = nil
