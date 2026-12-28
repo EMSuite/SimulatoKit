@@ -123,15 +123,16 @@ extension ScanMeasurement {
     /// `poisson_noise(total_dose=, samples=)`, whose sample axis is the array's index here): each sample is the scan
     /// times the dose, clipped at 0, drawn as `poissonNoise(dose:seed:)`. The samples continue one generator stream, so
     /// sample 0 is the single draw of the same seed.
-    /// - Throws: `invalidScan` for fewer than one sample, a negative or non-finite dose, a non-finite value, or a value
-    ///   whose mean exceeds 1e18.
-    public func poissonNoise(dose: Double, samples: Int, seed: UInt64) throws -> [ScanMeasurement] {
+    /// - Throws: `invalidScan` for fewer than one sample, samples that need more than `memoryLimit` bytes, a negative or
+    ///   non-finite dose, a non-finite value, or a value whose mean exceeds 1e18.
+    public func poissonNoise(dose: Double, samples: Int, seed: UInt64,
+                             memoryLimit: Int = SimulatoMemory.defaultLimit) throws -> [ScanMeasurement] {
         guard samples >= 1 else { throw SimulatoError.invalidScan("samples must be at least 1, got \(samples)") }
-        // Refuse before any work when the samples would not fit in half of the physical memory (8 bytes a value).
+        // Refuse before any work when the samples would not fit (8 bytes a value).
         let (count, o1) = samples.multipliedReportingOverflow(by: values.count)
         let (bytes, o2) = count.multipliedReportingOverflow(by: 8)
-        guard !o1, !o2, bytes <= Int(ProcessInfo.processInfo.physicalMemory / 2) else {
-            throw SimulatoError.invalidScan("\(samples) samples of \(values.count) values exceed half of the physical memory")
+        guard !o1, !o2, bytes <= memoryLimit else {
+            throw SimulatoError.invalidScan("\(samples) samples of \(values.count) values need more than the \(memoryLimit) bytes allowed")
         }
         guard dose.isFinite, dose >= 0 else {
             throw SimulatoError.invalidScan("the dose must be finite and non-negative, got \(dose)")
@@ -146,11 +147,11 @@ extension ScanMeasurement {
 
     /// The same for a dose per scan area [electrons per Å²] (abTEM `poisson_noise(dose_per_area=, samples=)`).
     public func poissonNoise(dosePerArea: Double, samplingX: Double, samplingY: Double, samples: Int,
-                             seed: UInt64) throws -> [ScanMeasurement] {
+                             seed: UInt64, memoryLimit: Int = SimulatoMemory.defaultLimit) throws -> [ScanMeasurement] {
         guard samplingX.isFinite, samplingY.isFinite, samplingX > 0, samplingY > 0 else {
             throw SimulatoError.invalidScan("the scan sampling must be finite and positive, got (\(samplingX), \(samplingY)) Å")
         }
-        return try poissonNoise(dose: samplingX * samplingY * dosePerArea, samples: samples, seed: seed)
+        return try poissonNoise(dose: samplingX * samplingY * dosePerArea, samples: samples, seed: seed, memoryLimit: memoryLimit)
     }
 }
 

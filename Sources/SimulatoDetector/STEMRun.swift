@@ -50,13 +50,14 @@ public struct STEMRun: Sendable {
 
     /// Through built potentials, one per frozen-phonon configuration (one for a static structure).
     /// - Throws: `SimulatoError.invalidScan` for no potential, a scan whose shape does not hold its positions or whose
-    ///   detector sums would not fit in half of the physical memory,
+    ///   detector sums and positions need more than `memoryLimit` bytes,
     ///   `gridMismatch` for a potential on another grid than the probe, and the detectors' refusals of the grid.
     public init(probe: Probe, potentials: [ProjectedPotential], scan: some ScanPattern, detectors: [any Detector],
-                backend: Backend = .cpu, options: ExecutionOptions = .standard) throws {
+                backend: Backend = .cpu, options: ExecutionOptions = .standard,
+                memoryLimit: Int = SimulatoMemory.defaultLimit) throws {
         guard !potentials.isEmpty else { throw SimulatoError.invalidScan("no potential") }
         for p in potentials where !p.grid.matches(probe.grid) { throw SimulatoError.gridMismatch }
-        try STEM.checkMemory(scan, detectors: detectors, probe: probe)
+        try STEM.checkMemory(scan, detectors: detectors, probe: probe, limit: memoryLimit)
         try STEM.checkShape(scan)
         try self.init(probe: probe, source: .built(potentials), scan: scan, detectors: detectors, backend: backend,
                       options: options)
@@ -65,10 +66,11 @@ public struct STEMRun: Sendable {
     /// Through unbuilt potentials: on `.cpu` each is built when its configuration starts, on `.metal` each slice is
     /// built on the GPU.
     public init(probe: Probe, potentials: [Potential], scan: some ScanPattern, detectors: [any Detector],
-                backend: Backend = .cpu, options: ExecutionOptions = .standard) throws {
+                backend: Backend = .cpu, options: ExecutionOptions = .standard,
+                memoryLimit: Int = SimulatoMemory.defaultLimit) throws {
         guard !potentials.isEmpty else { throw SimulatoError.invalidScan("no potential") }
         for p in potentials where !p.grid.matches(probe.grid) { throw SimulatoError.gridMismatch }
-        try STEM.checkMemory(scan, detectors: detectors, probe: probe)
+        try STEM.checkMemory(scan, detectors: detectors, probe: probe, limit: memoryLimit)
         try STEM.checkShape(scan)
         try self.init(probe: probe, source: .lazy(potentials), scan: scan, detectors: detectors, backend: backend,
                       options: options)

@@ -76,7 +76,7 @@ public enum SimulatoError: Error, Sendable, Equatable, CustomStringConvertible {
         case .invalidScan(let why): return "invalid scan: \(why)"
         case .invalidDetector(let why): return "invalid detector: \(why)"
         case .gridTooLarge(let r, let c, let need, let limit):
-            return "a wave of \(r) x \(c) points needs \(need) bytes, more than the \(limit) bytes allowed (half of the physical memory)"
+            return "a wave of \(r) x \(c) points needs \(need) bytes, more than the \(limit) bytes allowed"
         case .invalidCell(let why): return "invalid crystal cell: \(why)"
         case .invalidZoneAxis(let why): return "invalid zone axis: \(why)"
         case .invalidRepetitions(let n): return "repetitions must lie in 1 ... 64, got \(n)"

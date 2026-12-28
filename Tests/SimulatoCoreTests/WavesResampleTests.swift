@@ -51,6 +51,11 @@ struct WavesResampleTests {
         #expect(r.field.real.allSatisfy { abs($0 - 1) < 1e-13 } && r.field.imaginary.allSatisfy { abs($0) < 1e-13 })
         #expect(r.normalization == .values)
         #expect(throws: SimulatoError.unsupportedGridLength(1)) { try plane.resampled(rows: 1, columns: 4) }
+        // The caller's limit is exact: 5 x 18 points of 16 bytes.
+        #expect(try plane.resampled(rows: 5, columns: 18, memoryLimit: 1440).grid.count == 90)
+        #expect(throws: SimulatoError.gridTooLarge(rows: 5, columns: 18, required: 1440, limit: 1439)) {
+            try plane.resampled(rows: 5, columns: 18, memoryLimit: 1439)
+        }
     }
 
     @Test func frequencyMapsFollowAbTEMsMasks() {

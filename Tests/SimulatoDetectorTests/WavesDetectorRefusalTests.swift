@@ -41,6 +41,12 @@ struct WavesDetectorRefusalTests {
         #expect(throws: WavesDetectorError.self) {
             try STEM.scan(probe: probe, potentials: [potential.build()], scan: scan, detector: small, memoryLimit: 6 * 10 * 11 * 16 - 1)
         }
+        // One wave through the detector: 10 x 11 points of 16 bytes.
+        let wave = try probe.build(at: SIMD2(0, 0))
+        #expect(try small.detect(wave, memoryLimit: 1760).grid.count == 110)
+        #expect(throws: SimulatoError.gridTooLarge(rows: 10, columns: 11, required: 1760, limit: 1759)) {
+            try small.detect(wave, memoryLimit: 1759)
+        }
         // Default: half of the physical memory; a huge scan is refused before any work.
         let huge = try GridScan(start: SIMD2(0, 0), end: SIMD2(4, 4), nx: 100_000, ny: 100_000)
         #expect(throws: WavesDetectorError.self) {
