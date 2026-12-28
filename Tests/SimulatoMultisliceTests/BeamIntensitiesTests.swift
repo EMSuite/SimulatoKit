@@ -233,6 +233,13 @@ struct BeamIntensitiesTests {
             _ = try BeamIntensities(exitWaves: [wave, wave], of: slab, exitPlanes: .last)
         }
         #expect(throws: SimulatoError.self) { _ = try BeamIntensities(exitWaves: [], of: slab, exitPlanes: .last) }
+        // Two energies have two Ewald spheres: refused where the sphere names the beams.
+        let slower = Waves.planeWave(beam: try ElectronBeam(energy: 80e3), grid: grid)
+        let planes = ExitPlanes.afterSlices([0, 1])
+        #expect(try BeamIntensities(exitWaves: [wave, wave, slower], of: slab, exitPlanes: planes).intensities.count == 3)
+        #expect(throws: SimulatoError.mixedEnergies(first: 200e3, other: 80e3)) {
+            _ = try BeamIntensities(exitWaves: [wave, wave, slower], of: slab, exitPlanes: planes, naming: .smallestExcitationError())
+        }
         let other = try Grid(nx: 28, ny: 40, extentX: slab.structure.box.x * 2, extentY: slab.structure.box.y)
         #expect(throws: SimulatoError.gridMismatch) {
             _ = try BeamIntensities(exitWaves: [Waves.planeWave(beam: beam, grid: other)], of: slab, exitPlanes: .last)

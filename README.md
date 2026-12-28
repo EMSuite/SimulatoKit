@@ -146,7 +146,7 @@ stage, a count with its unit and the fraction of the run, nil while the run prep
 a cancel. Cancelling the task that runs them stops them with `CancellationError` after the slice (`.cpu`) or chunk (`.metal`)
 under way. A `STEMRun` keeps a stopped scan's finished positions and frozen-phonon configurations and continues it, with the
 numbers of an uninterrupted run. To show the image as it fills, `stemRun.advance(pausingWhen:)` returns between two rounds of
-positions when its closure says so and keeps the potential it built, so going on costs nothing.
+positions when its closure says so and keeps the potential it built for the next call.
 
 ```swift
 // continuing the quick start: a small scan that can stop (cancel the task that runs it) and continue

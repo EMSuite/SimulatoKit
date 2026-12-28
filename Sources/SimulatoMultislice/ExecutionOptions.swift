@@ -24,7 +24,8 @@ public struct ExecutionOptions: Sendable, Hashable {
     public var maximumCPUThreads: Int { didSet { maximumCPUThreads = max(1, maximumCPUThreads) } }
     /// The bytes of waves one Metal batch may hold (default 512 MiB; a wave costs nx · ny · 24 bytes).
     public var metalBatchBytes: Int { didSet { metalBatchBytes = max(1, metalBatchBytes) } }
-    /// The bytes of exit waves a CPU scan holds at once (default 256 MiB; an exit wave costs nx · ny · 32 bytes).
+    /// The bytes of probes and exit waves a CPU scan may hold at once (default 256 MiB; a position costs nx · ny · 32 bytes).
+    /// A scan of detector values holds one position per thread, fewer only when they do not fit.
     public var scanChunkBytes: Int { didSet { scanChunkBytes = max(1, scanChunkBytes) } }
     /// Rescale each Metal step to the device-measured Parseval energies (default on).
     public var metalRenormalization: Bool

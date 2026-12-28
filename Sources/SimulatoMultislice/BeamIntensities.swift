@@ -25,7 +25,8 @@ public struct BeamIntensities: Sendable, Hashable {
         /// By the reflection of smallest excitation error |s| of every Laue zone, the one nearest the Ewald sphere, as abTEM
         /// 1.0.10's `index_diffraction_spots`: the rings of the higher-order Laue zones carry their own hkl. A pixel whose
         /// smallest |s| is over `limit` [1/Å] is not listed; nil is abTEM's default `sg_max`, λ g_max, with g_max the
-        /// pattern's largest frequency (`.infinity` lists them all).
+        /// pattern's largest frequency (`.infinity` lists them all). The error is that of a beam along the zone axis: a
+        /// wave's `tilt` does not enter it, as it does not enter abTEM's unless orientation matrices are passed.
         ///
         /// Past |g| = √(1 / (λ c)), c the repeat along the beam, a higher-order reflection can lie nearer the sphere than the
         /// zero-order one on its pixel, and the pixel takes its name. Ask for ``zeroOrderZone`` to read it by the other.
@@ -63,7 +64,8 @@ public struct BeamIntensities: Sendable, Hashable {
     /// `exitWaves` are the waves of a run through the slab's slices (`Potential(structure: slab.structure, ...,
     /// sliceThicknesses: slab.sliceThicknesses)`) with `exitPlanes`, in plane order, as `Multislice.run` returns them.
     /// - Throws: `SimulatoError.invalidShape` when the wave count is not the plane count or the waves are on different
-    ///   grids; `gridMismatch` when the grid's extent is not the slab's box; `invalidExitPlanes` as ``ExitPlanes``.
+    ///   grids; `gridMismatch` when the grid's extent is not the slab's box; `invalidExitPlanes` as ``ExitPlanes``;
+    ///   `mixedEnergies` for waves of different energies named by excitation error.
     public init(exitWaves: [Waves], of slab: Slab, exitPlanes: ExitPlanes = .last,
                 naming: Naming = .zeroOrderZone) throws {
         let planes = try exitPlanes.planes(sliceCount: slab.sliceThicknesses.count)
@@ -73,6 +75,10 @@ public struct BeamIntensities: Sendable, Hashable {
         let grid = first.grid
         for w in exitWaves where !w.grid.matches(grid) {
             throw SimulatoError.invalidShape("the exit waves are on different grids")
+        }
+        // The excitation error is that of one wavelength.
+        if naming != .zeroOrderZone, let other = exitWaves.first(where: { $0.beam.energy != first.beam.energy }) {
+            throw SimulatoError.mixedEnergies(first: first.beam.energy, other: other.beam.energy)
         }
         let box = slab.structure.box
         guard abs(grid.extentX - box.x) <= 1e-9 * box.x, abs(grid.extentY - box.y) <= 1e-9 * box.y else {

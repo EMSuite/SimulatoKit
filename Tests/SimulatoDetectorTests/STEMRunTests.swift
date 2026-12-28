@@ -139,6 +139,8 @@ struct STEMRunTests {
         #expect(counter.preparationCount == 3 && once.preparationCount == 3)
         #expect(counter.slicePotentialCount == once.slicePotentialCount && counter.transmissionCount == once.transmissionCount)
         #expect(counter.probeSpectrumCount == 1 && counter.fftPlanCount == once.fftPlanCount)
+        // Every probe is built once: a pause drops none of those made ahead.
+        #expect(once.probeCount == 27 && counter.probeCount == 27)
         // Complete, it has nothing left: no work, no pause asked for.
         try paused.advance(pausingWhen: { _ in Issue.record("nothing to pause"); return true })
         #expect(paused.measurements().map(\.values) == whole.map(\.values))
@@ -192,6 +194,16 @@ struct STEMRunTests {
         released.releasePreparation()
         let (values, counter) = try PreparedOnceTests.counting { try released.run() }
         #expect(counter.preparationCount == 3 && values.map(\.values) == whole.map(\.values))
+
+        // A cancel during the pause frees what was kept: the next call prepares all three.
+        let interrupted = try await Task {
+            var run = try paused()
+            withUnsafeCurrentTask { $0?.cancel() }
+            #expect(throws: CancellationError.self) { try run.run() }
+            return run
+        }.value
+        var goesOn = interrupted
+        #expect(try PreparedOnceTests.counting { try goesOn.run() }.1.preparationCount == 3)
 
         // A cancel after a pause keeps the finished positions, as in a run that never paused.
         var cancelled = try await Self.stopped(try paused()) { $0.stage == .scanning && $0.completed == 8 }

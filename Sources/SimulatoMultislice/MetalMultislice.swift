@@ -25,6 +25,11 @@ extension Multislice {
     /// with its own FFT plan; every exit wave is computed exactly as one sequential run computes it (bit for bit).
     public static let maximumCPUThreads = ExecutionOptions.standard.maximumCPUThreads
 
+    /// The waves of one CPU round: `threads`, at most the processors the machine has, at least 1.
+    package static func cpuWorkers(_ threads: Int) -> Int {
+        max(1, min(threads, ProcessInfo.processInfo.activeProcessorCount))
+    }
+
     /// The exit waves of `incidents` on at most `threads` threads, in rounds of one wave per thread: the calling task's
     /// cancellation is checked before each round and by every worker after each slice (`CancellationError`, #127); after
     /// a round, `round(first index, exit waves)` gets the round's waves in order and says whether to go on (false ends the
@@ -36,7 +41,7 @@ extension Multislice {
                                         afterSlice: (Int) throws -> Void = { _ in },
                                         round: (Int, [Waves]) throws -> Bool) throws {
         let count = incidents.count
-        let workers = max(1, min(threads, ProcessInfo.processInfo.activeProcessorCount, count))
+        let workers = min(cpuWorkers(threads), count)
         let workspace = workspace ?? CPUWorkspace(grid: potential.grid)
         try workspace.reservePlans(workers)
         let thicknesses = Set(potential.slices.map(\.thickness))

@@ -46,6 +46,7 @@ package struct ProbeBuilder {
     /// The probe centred at `position` (x, y) [Å], as `Probe.build(at:)` returns it.
     package func build(at position: SIMD2<Double>) throws -> Waves {
         guard position.x.isFinite, position.y.isFinite else { throw SimulatoError.invalidPosition(index: 0) }
+        WorkCounter.current?.countProbe()
         let grid = probe.grid
         let ux = position.x / grid.samplingX, uy = position.y / grid.samplingY
         var cyAll = [Double](repeating: 0, count: grid.ny), syAll = cyAll

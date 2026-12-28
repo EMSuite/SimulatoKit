@@ -9,8 +9,8 @@ for the lattice's `centering`: `g_max` the pattern's largest frequency, `sg_max`
 and lists the others there with a zero; the fixture holds the reflections that keep their pixel.
 
 One thing of abTEM's is completed. Its hkl grid runs to |h| <= g_max * (the cell's bounding box along x), and so on; the
-largest h with |g| <= g_max is g_max |a|, which is more when a is not along x. A hexagonal cell therefore loses beams inside
-g_max: abTEM 1.0.10 lists 963 of the 2025 of WS2 [100] below. The table is taken twice, as abTEM gives it and with its
+largest h with |g| <= g_max is g_max |a|, which is more where a is longer than the cell is along x: in a hexagonal cell, or in
+one of unequal edges turned to another zone. Such a cell loses beams inside g_max: abTEM 1.0.10 lists 963 of the 2025 of WS2 [100] below. The table is taken twice, as abTEM gives it and with its
 `reciprocal_space_gpts` widened to g_max |a_i|, everything after it abTEM's own code. The fixture holds the second. The
 generator stops unless the first is a part of it, name for name and value for value, and the two are equal for a cubic cell.
 
@@ -91,8 +91,9 @@ def run_case(atoms0, uvw, energy, sampling, targets, centering):
     if not all(tuple(x) in row for x in own_hkl.tolist()) or \
             not np.array_equal(own_values, values[:, [row[tuple(x)] for x in own_hkl.tolist()]]):
         raise SystemExit(f"{uvw}: the completed table does not hold abTEM's own")
-    if np.allclose(atoms0.cell.angles(), 90) and len(own_hkl) != len(hkl):
-        raise SystemExit(f"{uvw}: abTEM's own table is incomplete for a cell with right angles")
+    lengths = atoms0.cell.lengths()
+    if np.allclose(atoms0.cell.angles(), 90) and np.allclose(lengths, lengths[0]) and len(own_hkl) != len(hkl):
+        raise SystemExit(f"{uvw}: abTEM's own table is incomplete for a cubic cell")
     # abTEM puts a reflection beyond the pattern's edge on an edge pixel; none may be among the beams.
     m = hkl @ V.T
     half = np.array(patterns.array.shape[-2:]) // 2

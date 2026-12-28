@@ -136,7 +136,8 @@ public struct STEMRun: Sendable {
     /// `pause` gets the progress after every round of positions on `.cpu` (one per thread) and after every batch on `.metal`
     /// (`ExecutionOptions.metalBatchBytes`: some seconds for a thick specimen on a large grid; a cancel ends the batch
     /// sooner and drops it). It is called on the thread that runs the scan, however short the time since the last call. To
-    /// give an image every second, compare the clock with a deadline in it.
+    /// give an image every second, compare the clock with a deadline in it. `ExecutionOptions.progressInterval` limits the
+    /// calls of `progress` within one call of `advance`.
     ///
     /// Between two calls the run holds the transmission functions of the configuration under way (on the GPU for `.metal`).
     /// Copies of a paused run share them: the first to go on takes them, another builds its own.
@@ -144,11 +145,11 @@ public struct STEMRun: Sendable {
     public mutating func advance(pausingWhen pause: (SimulationProgress) -> Bool,
                                  progress: SimulationProgressHandler? = nil) throws {
         guard !isComplete else { return }
-        try Task.checkCancellation()
-        var reporter = SimulationProgressReporter(progress, interval: options.progressInterval)
-        // Out of the run while it scans: a cancel or an error frees it.
+        // Out of the run while it scans: a cancel (one that came during the pause too) or an error frees it.
         var preparation = kept?.take() ?? Preparation()
         kept = nil
+        try Task.checkCancellation()
+        var reporter = SimulationProgressReporter(progress, interval: options.progressInterval)
         while !isComplete {
             if preparation.potential == nil {
                 reporter.report(snapshot(.preparing, slicesDone: 0, slices: 1, fractionKnown: false))
@@ -214,9 +215,10 @@ public struct STEMRun: Sendable {
         let prepared = try preparation.potential ?? preparedPotential(workspace: preparation.workspace)
         preparation.potential = prepared
         preparation.workspace = prepared.workspace
-        // Positions in chunks of `options.scanChunkBytes`, so the waves of one chunk only are held (13 MB per position
-        // at 480²).
-        let chunk = max(1, options.scanChunkBytes / (probe.grid.count * 16 * 2))
+        // The probes of one round are built at a time (fewer when `options.scanChunkBytes` holds fewer, 7 MB each at 480²
+        // with its exit wave), so a pause after the round drops none that the next call would build again.
+        let chunk = max(1, min(Multislice.cpuWorkers(options.maximumCPUThreads),
+                               options.scanChunkBytes / (probe.grid.count * 16 * 2)))
         let positions = positions, detectors = detectors, counts = counts
         var sums: [[Double]] = []
         swap(&sums, &self.sums)
