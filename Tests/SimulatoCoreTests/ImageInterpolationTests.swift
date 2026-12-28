@@ -105,6 +105,14 @@ struct ImageInterpolationTests {
         #expect(throws: SimulatoError.self) { try p.interpolated(samplingX: 1e-300, samplingY: 0.1) }
         #expect(throws: SimulatoError.self) { try p.interpolated(rows: 1 << 40, columns: 1 << 40) }
         #expect(throws: SimulatoError.self) { try p.integrateDisc(x: 0.7, y: 0.8, radius: 0.45, interpolate: -1) }
+        // The caller's limit is exact, by points and by sampling: 5 x 6 points of 16 bytes.
+        for limit in [480, 479] {
+            let refusal = SimulatoError.gridTooLarge(rows: 5, columns: 6, required: 480, limit: limit)
+            for run in [{ try p.interpolated(rows: 5, columns: 6, memoryLimit: limit) },
+                        { try p.interpolated(samplingX: p.samplingX, samplingY: p.samplingY, memoryLimit: limit) }] as [() throws -> RealField] {
+                if limit < 480 { #expect(throws: refusal) { try run() } } else { #expect(throws: Never.self) { try run() } }
+            }
+        }
         // A one-pixel axis is refused (abTEM keeps its zero frequency; the kit's FFT starts at 2 points).
         let line = RealField.unchecked(nx: 1, ny: 4, values: [1, 2, 3, 4], samplingX: 0.3, samplingY: 0.25)
         #expect(throws: SimulatoError.self) { try line.interpolated(rows: 2, columns: 8) }

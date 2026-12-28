@@ -1,0 +1,12 @@
+//
+//  SimulatoMemory.swift
+//  Role: the memory a result may take when the caller does not say (`memoryLimit`), one rule for every function that asks.
+//
+
+import Foundation
+
+public enum SimulatoMemory {
+    /// Half of the machine's memory [bytes], the default of every `memoryLimit`. An iPad gives an app less than the machine
+    /// has, so an app there passes its own.
+    public static var defaultLimit: Int { Int(ProcessInfo.processInfo.physicalMemory / 2) }
+}

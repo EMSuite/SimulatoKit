@@ -100,6 +100,21 @@ struct DetectorHardeningTests {
         #expect(throws: SimulatoError.self) {
             try STEM.checkMemory(small, detectors: annular, probe: probe, limit: 143)
         }
+        // The caller's limit reaches the scans and the run, built and unbuilt.
+        let (otherProbe, unbuilt) = try WavesDetectorRefusalTests.setup()
+        #expect(try STEM.scan(probe: probe, potentials: [potential], scan: small, detectors: annular, memoryLimit: 144).count == 1)
+        #expect(throws: SimulatoError.self) {
+            try STEM.scan(probe: probe, potentials: [potential], scan: small, detectors: annular, memoryLimit: 143)
+        }
+        #expect(throws: SimulatoError.self) {
+            try STEM.scan(probe: otherProbe, potentials: [unbuilt], scan: small, detectors: annular, memoryLimit: 143)
+        }
+        #expect(throws: SimulatoError.self) {
+            try STEMRun(probe: probe, potentials: [potential], scan: small, detectors: annular, memoryLimit: 143)
+        }
+        #expect(throws: SimulatoError.self) {
+            try STEMRun(probe: otherProbe, potentials: [unbuilt], scan: small, detectors: annular, memoryLimit: 143)
+        }
     }
 }
 

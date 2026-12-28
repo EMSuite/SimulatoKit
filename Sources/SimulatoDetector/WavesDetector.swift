@@ -2,7 +2,7 @@
 //  WavesDetector.swift
 //  Role: abTEM's `WavesDetector(gpts)`: the complex exit wave at every scan position (ScanWaves), optionally resampled in
 //        Fourier space. One potential per `scan`, every configuration with `scanFrozenPhonons`; a refusal before any work when the
-//        waves would not fit in half of the physical memory.
+//        waves need more than the caller's `memoryLimit`.
 //
 
 import Foundation
@@ -21,7 +21,7 @@ public enum WavesDetectorError: Error, Sendable, Equatable, CustomStringConverti
     public var description: String {
         switch self {
         case .tooLarge(let p, let r, let c, let need, let limit):
-            return "\(p) exit waves of \(r) x \(c) points need \(need) bytes, more than the \(limit) bytes allowed (half of the physical memory); scan fewer positions or configurations, or detect on a smaller `rows` x `columns`"
+            return "\(p) exit waves of \(r) x \(c) points need \(need) bytes, more than the \(limit) bytes allowed; scan fewer positions or configurations, or detect on a smaller `rows` x `columns`"
         case .severalPotentials(0):
             return "the waves detector takes one potential, got none"
         case .severalPotentials(let n):
@@ -57,12 +57,12 @@ public struct WavesDetector: Sendable, Hashable {
     }
 
     /// Half of the physical memory [bytes], the default limit.
-    public static var defaultMemoryLimit: Int { Int(ProcessInfo.processInfo.physicalMemory / 2) }
+    public static var defaultMemoryLimit: Int { SimulatoMemory.defaultLimit }
 
-    /// The detector applied to one exit wave (abTEM's `WavesDetector.detect`).
-    public func detect(_ waves: Waves) throws -> Waves {
+    /// The detector applied to one exit wave (abTEM's `WavesDetector.detect`), refused as `Waves.resampled` refuses it.
+    public func detect(_ waves: Waves, memoryLimit: Int = WavesDetector.defaultMemoryLimit) throws -> Waves {
         guard let r = rows, let c = columns else { return waves }
-        return try waves.resampled(rows: r, columns: c)
+        return try waves.resampled(rows: r, columns: c, memoryLimit: memoryLimit)
     }
 }
 

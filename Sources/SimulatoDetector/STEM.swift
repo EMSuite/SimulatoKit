@@ -74,32 +74,32 @@ public enum STEM {
     ///
     /// The scan stops with `CancellationError` when its task is cancelled (`STEMRun` keeps what was done and continues);
     /// `progress` gets the configuration and the positions done, at most once per `options.progressInterval`.
+    /// `memoryLimit`: the most bytes the detector sums and the positions may take together.
     public static func scan(probe: Probe, potentials: [ProjectedPotential], scan: some ScanPattern, detectors: [any Detector],
                             backend: Backend = .cpu, options: ExecutionOptions = .standard,
+                            memoryLimit: Int = SimulatoMemory.defaultLimit,
                             progress: SimulationProgressHandler? = nil) throws -> [ScanMeasurement] {
         var run = try STEMRun(probe: probe, potentials: potentials, scan: scan, detectors: detectors, backend: backend,
-                              options: options)
+                              options: options, memoryLimit: memoryLimit)
         return try run.run(progress: progress)
     }
 
     /// The same through unbuilt potentials: on `.cpu` each is built (`build()`), on `.metal` each slice is built on the GPU.
     public static func scan(probe: Probe, potentials: [Potential], scan: some ScanPattern, detectors: [any Detector],
                             backend: Backend = .cpu, options: ExecutionOptions = .standard,
+                            memoryLimit: Int = SimulatoMemory.defaultLimit,
                             progress: SimulationProgressHandler? = nil) throws -> [ScanMeasurement] {
         var run = try STEMRun(probe: probe, potentials: potentials, scan: scan, detectors: detectors, backend: backend,
-                              options: options)
+                              options: options, memoryLimit: memoryLimit)
         return try run.run(progress: progress)
     }
-
-    /// Half of the physical memory [bytes]: the most a scan's detector sums and positions may take.
-    static var defaultMemoryLimit: Int { Int(ProcessInfo.processInfo.physicalMemory / 2) }
 
     /// Refuses, before anything is allocated (the positions included), a scan whose detector sums (8 bytes a value at
     /// every position) and positions (16 bytes each) would take more than `limit` bytes: a pixelated detector over a
     /// large scan holds every pattern (#61).
     /// - Throws: `SimulatoError.invalidScan` naming the positions, the values per position and the limit.
     package static func checkMemory(_ scan: some ScanPattern, detectors: [any Detector], probe: Probe,
-                                    limit: Int = defaultMemoryLimit) throws {
+                                    limit: Int) throws {
         var positions = 1, overflow = false
         for n in scan.shape {
             let r = positions.multipliedReportingOverflow(by: max(n, 0))
@@ -122,7 +122,7 @@ public enum STEM {
         let (bytes, o3) = positions.multipliedReportingOverflow(by: withPosition)
         guard !(overflow || o1 || o2 || o3), bytes <= limit else {
             let positionText = overflow ? "more than \(Int.max)" : "\(positions)"
-            throw SimulatoError.invalidScan("\(positionText) positions with \(values) detector values each need more than the \(limit) bytes allowed (half of the physical memory); scan fewer positions or use a smaller detector")
+            throw SimulatoError.invalidScan("\(positionText) positions with \(values) detector values each need more than the \(limit) bytes allowed; scan fewer positions or use a smaller detector")
         }
     }
 

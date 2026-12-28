@@ -22,17 +22,17 @@ extension RealField {
     /// part. The sampling becomes extent / points along each axis.
     /// - Throws: `SimulatoError.unsupportedGridLength` for fewer than 2 points on an axis of the image or of the result
     ///   (a departure: abTEM keeps the zero frequency of a one-point axis; the kit's FFT and grids start at 2 points),
-    ///   `SimulatoError.gridTooLarge` when the result would not fit in half of the physical memory.
-    public func interpolated(rows: Int, columns: Int, normalization: InterpolationNormalization = .values) throws -> RealField {
+    ///   `SimulatoError.gridTooLarge` when the complex result needs more than `memoryLimit` bytes (16 a point).
+    public func interpolated(rows: Int, columns: Int, normalization: InterpolationNormalization = .values,
+                             memoryLimit: Int = SimulatoMemory.defaultLimit) throws -> RealField {
         guard Grid.isSupportedLength(nx) else { throw SimulatoError.unsupportedGridLength(nx) }
         guard Grid.isSupportedLength(ny) else { throw SimulatoError.unsupportedGridLength(ny) }
         guard Grid.isSupportedLength(rows) else { throw SimulatoError.unsupportedGridLength(rows) }
         guard Grid.isSupportedLength(columns) else { throw SimulatoError.unsupportedGridLength(columns) }
-        let limit = Int(ProcessInfo.processInfo.physicalMemory / 2)
         let (points, o1) = rows.multipliedReportingOverflow(by: columns)
         let (bytes, o2) = points.multipliedReportingOverflow(by: 16)
-        guard !o1, !o2, bytes <= limit else {
-            throw SimulatoError.gridTooLarge(rows: rows, columns: columns, required: o1 || o2 ? .max : bytes, limit: limit)
+        guard !o1, !o2, bytes <= memoryLimit else {
+            throw SimulatoError.gridTooLarge(rows: rows, columns: columns, required: o1 || o2 ? .max : bytes, limit: memoryLimit)
         }
         var f = ComplexField.unchecked(nx: nx, ny: ny, real: values, imaginary: [Double](repeating: 0, count: nx * ny))
         try FFT2D(nx: nx, ny: ny).forward(&f)
@@ -55,16 +55,17 @@ extension RealField {
     }
 
     /// The image resampled to a sampling of about `samplingX` × `samplingY` [Å] (abTEM `Images.interpolate(sampling=...)`,
-    /// method "fft"): ⌈extent / sampling⌉ points along each axis, then as `interpolated(rows:columns:normalization:)`;
+    /// method "fft"): ⌈extent / sampling⌉ points along each axis, then as `interpolated(rows:columns:normalization:memoryLimit:)`;
     /// the realised sampling is extent / points, at most the one asked for.
     /// - Throws: `SimulatoError.invalidSampling` for a sampling that is not finite and positive, or one giving 2^31 points
-    ///   or more; otherwise as `interpolated(rows:columns:normalization:)`.
+    ///   or more; otherwise as `interpolated(rows:columns:normalization:memoryLimit:)`.
     public func interpolated(samplingX newX: Double, samplingY newY: Double,
-                             normalization: InterpolationNormalization = .values) throws -> RealField {
+                             normalization: InterpolationNormalization = .values,
+                             memoryLimit: Int = SimulatoMemory.defaultLimit) throws -> RealField {
         guard newX.isFinite, newY.isFinite, newX > 0, newY > 0 else { throw SimulatoError.invalidSampling(newX, newY) }
         // abTEM: int(ceil(extent / sampling)) with extent = sampling × points.
         let rows = (samplingX * Double(nx) / newX).rounded(.up), columns = (samplingY * Double(ny) / newY).rounded(.up)
         guard rows < 0x1p31, columns < 0x1p31 else { throw SimulatoError.invalidSampling(newX, newY) }
-        return try interpolated(rows: Int(rows), columns: Int(columns), normalization: normalization)
+        return try interpolated(rows: Int(rows), columns: Int(columns), normalization: normalization, memoryLimit: memoryLimit)
     }
 }
