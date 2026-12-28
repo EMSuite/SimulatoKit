@@ -9,7 +9,8 @@ periods nearest 5, 20 and 50 nm. The sampling is the finest of 0.1, 0.15 and 0.2
 its zero-order hkl (a finer pattern reaches the higher-order Laue zones, where abTEM gives a pixel to the reflection of
 smaller excitation error; the kit names beams of the zero-order zone only).
 
-Crystals: fcc Al, Cu, Au; diamond Si; rock-salt MgO; bcc Fe; hcp Mg and Zr; 2H-WS2; rutile TiO2; perovskite SrTiO3.
+Crystals: fcc Al, Cu, Au; diamond Si; rock-salt MgO; bcc Fe; hcp Mg and Zr; 2H-WS2; rutile TiO2; perovskite SrTiO3;
+orthorhombic cementite Fe3C (Pnma) and trigonal quartz SiO2 (P3_221, no inversion centre: +g and -g differ).
 Up to three zones each where the orthogonal unit stays small; 80, 200 and 300 kV. `fast` marks one case per crystal at 200 kV, run by every pull request; the full matrix runs in the
 parity target (nightly, before a tag).
 
@@ -50,11 +51,15 @@ def structures():
                        cellpar=[3.153, 3.153, 12.323, 90, 90, 120])
     s["TiO2"] = crystal(["Ti", "O"], [(0, 0, 0), (0.3053, 0.3053, 0)], spacegroup=136,
                         cellpar=[4.594, 4.594, 2.959, 90, 90, 90])
+    s["Fe3C"] = crystal(["Fe", "Fe", "C"], [(0.036, 0.25, 0.852), (0.186, 0.063, 0.328), (0.89, 0.25, 0.45)],
+                        spacegroup=62, cellpar=[5.091, 6.7434, 4.526, 90, 90, 90])
+    s["SiO2"] = crystal(["Si", "O"], [(0.4697, 0, 2 / 3), (0.4135, 0.2669, 0.7858)], spacegroup=154,
+                        cellpar=[4.913, 4.913, 5.405, 90, 90, 120])
     return s
 
 
 CENTERING = {"Al": "F", "Cu": "F", "Au": "F", "Si": "F", "MgO": "F", "Fe": "I", "Mg": "P", "Zr": "P", "WS2": "P",
-             "TiO2": "P", "SrTiO3": "P"}
+             "TiO2": "P", "SrTiO3": "P", "Fe3C": "P", "SiO2": "P"}
 # (structure, zone); the first zone of each structure is its fast case (at 200 kV).
 ZONES = [("Al", (0, 0, 1)), ("Al", (1, 1, 0)), ("Al", (1, 1, 2)),
          ("Cu", (1, 1, 1)),
@@ -66,10 +71,12 @@ ZONES = [("Al", (0, 0, 1)), ("Al", (1, 1, 0)), ("Al", (1, 1, 2)),
          ("Zr", (0, 0, 1)), ("Zr", (1, 0, 0)),
          ("WS2", (0, 0, 1)), ("WS2", (1, 0, 0)),
          ("TiO2", (0, 0, 1)), ("TiO2", (1, 1, 0)), ("TiO2", (1, 0, 0)),
-         ("SrTiO3", (0, 0, 1)), ("SrTiO3", (1, 1, 0))]
+         ("SrTiO3", (0, 0, 1)), ("SrTiO3", (1, 1, 0)),
+         ("Fe3C", (0, 0, 1)), ("Fe3C", (1, 0, 0)), ("Fe3C", (0, 1, 0)),
+         ("SiO2", (0, 0, 1)), ("SiO2", (1, 0, 0))]
 # Not here: monoclinic beta'' Mg5Si6. Its [010] unit is 6.7 by 468 A (V row -32 0 -19), and abTEM 1.0.10 bounds each index
-# of its hkl enumeration so that (-4 0 8), inside g_max, is not indexed; its [100] fails the slab's plane margin. A
-# low-symmetry case needs a cell whose zone units stay small (to add).
+# of its hkl enumeration so that (-4 0 8), inside g_max, is not indexed; its [100] fails the slab's plane margin. Monoclinic
+# ZrO2 fails too: its orthogonal units are refused for their strain, or 163 A long.
 
 
 def main():

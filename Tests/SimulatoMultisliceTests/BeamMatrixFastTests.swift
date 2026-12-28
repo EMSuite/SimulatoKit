@@ -16,6 +16,6 @@ struct BeamMatrixFastTests {
     }
 
     @Test func everyCrystalHasAFastCase() {
-        #expect(BeamMatrix.fast.count >= 10, "\(BeamMatrix.fast.count) fast cases")
+        #expect(BeamMatrix.fast.count == 13, "\(BeamMatrix.fast.count) fast cases")
     }
 }

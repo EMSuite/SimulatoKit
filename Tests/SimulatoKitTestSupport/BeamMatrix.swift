@@ -1,6 +1,6 @@
 //
 //  BeamMatrix.swift
-//  Role: the beam matrix (tools/pins/beam-matrix/pins.py): eleven crystals, their zone axes and 80, 200 and 300 kV
+//  Role: the beam matrix (tools/pins/beam-matrix/pins.py): thirteen crystals, their zone axes and 80, 200 and 300 kV
 //        against abTEM 1.0.10's `index_diffraction_spots` with the lattice's centring. One runner for both sides: the
 //        fast unit tests take one case per crystal at 200 kV, the parity target every case.
 //
