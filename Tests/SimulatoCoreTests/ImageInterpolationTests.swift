@@ -113,6 +113,9 @@ struct ImageInterpolationTests {
                 if limit < 480 { #expect(throws: refusal) { try run() } } else { #expect(throws: Never.self) { try run() } }
             }
         }
+        // integrateDisc hands its limit to the resampling: 0.16 Å gives 10 x 10 points of 16 bytes.
+        #expect(throws: Never.self) { try p.integrateDisc(x: 0.7, y: 0.8, radius: 0.45, interpolate: 0.16, memoryLimit: 1600) }
+        #expect(throws: SimulatoError.self) { try p.integrateDisc(x: 0.7, y: 0.8, radius: 0.45, interpolate: 0.16, memoryLimit: 1599) }
         // A one-pixel axis is refused (abTEM keeps its zero frequency; the kit's FFT starts at 2 points).
         let line = RealField.unchecked(nx: 1, ny: 4, values: [1, 2, 3, 4], samplingX: 0.3, samplingY: 0.25)
         #expect(throws: SimulatoError.self) { try line.interpolated(rows: 2, columns: 8) }

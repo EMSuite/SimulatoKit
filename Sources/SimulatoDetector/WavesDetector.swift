@@ -234,7 +234,7 @@ extension STEM {
         for first in stride(from: 0, to: positions.count, by: chunk) {
             let incidents = try positions[first..<min(first + chunk, positions.count)].map { try builder.build(at: $0) }
             for exit in try run(incidents) {
-                let w = try detector.detect(exit)
+                let w = try detector.detect(exit, memoryLimit: .max) // `checkMemory` has held the whole scan to the caller's limit
                 re.append(contentsOf: w.field.real)
                 im.append(contentsOf: w.field.imaginary)
                 if template == nil { template = w }

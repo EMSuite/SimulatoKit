@@ -187,6 +187,10 @@ func checkDetector(_ r: inout Report) {
         r.refuses("STEM.scan with a potential on another grid", .gridMismatch) {
             try STEM.scan(probe: probe, potentials: [other], scan: scan, detectors: [AnnularDetector()])
         }
+        r.refusesCase("STEM.scan above its memory limit", "invalidScan") {
+            try STEM.scan(probe: probe, potentials: [vacuum], scan: scan, detectors: [AnnularDetector()], memoryLimit: 1)
+        }
+        r.check("SimulatoMemory.defaultLimit is positive", SimulatoMemory.defaultLimit > 0)
         r.refusesCase("STEM.scan whose detector refuses the pattern", "invalidDetector") {
             try STEM.scan(probe: probe, potentials: [vacuum], scan: scan, detectors: [AnnularDetector(inner: 0, outer: 1000)])
         }
