@@ -85,17 +85,18 @@ extension RealField {
     /// With `mean` and a disc whose pixels all have weight 0 the result is NaN, as abTEM's 0 / 0.
     /// With `interpolate` [Å], the image is first resampled to that sampling along both axes (abTEM's `interpolate=`,
     /// which calls `Images.interpolate` with its defaults: `interpolated(samplingX:samplingY:)`, method "fft", values kept)
-    /// and the disc is integrated on the finer pixels, so a sum grows with the pixel count.
+    /// and the disc is integrated on the finer pixels, so a sum grows with the pixel count; `memoryLimit` is the most bytes
+    /// that resampled image may take, 16 a point.
     /// - Throws: `ImageOperationError.invalidDisc` for a non-finite position or a radius that is not finite and positive,
     ///   or a disc or position of more than 2^31 pixels across or 2^53 pixels from the origin,
     ///   `discOutsideImage` for `.raise` at the border; with `interpolate`, what `interpolated(samplingX:samplingY:)`
     ///   throws.
     public func integrateDisc(x: Double, y: Double, radius: Double, mean: Bool = false, border: Border = .wrap,
-                              interpolate: Double? = nil) throws -> Double {
+                              interpolate: Double? = nil, memoryLimit: Int = SimulatoMemory.defaultLimit) throws -> Double {
         guard x.isFinite, y.isFinite else { throw ImageOperationError.invalidDisc("the position must be finite, got (\(x), \(y)) Å") }
         guard radius.isFinite, radius > 0 else { throw ImageOperationError.invalidDisc("the radius must be finite and positive, got \(radius) Å") }
         if let d = interpolate {
-            return try interpolated(samplingX: d, samplingY: d).integrateDisc(x: x, y: y, radius: radius, mean: mean, border: border)
+            return try interpolated(samplingX: d, samplingY: d, memoryLimit: memoryLimit).integrateDisc(x: x, y: y, radius: radius, mean: mean, border: border)
         }
         guard samplingX.isFinite, samplingY.isFinite, samplingX > 0, samplingY > 0 else {
             throw SimulatoError.invalidSampling(samplingX, samplingY)

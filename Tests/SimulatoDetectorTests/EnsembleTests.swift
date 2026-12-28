@@ -47,6 +47,12 @@ struct EnsembleTests {
         for s in a { #expect(s.values[5] == 0) }
         for bad in [0, -1, Int.max, Int.max / 6] { #expect(throws: SimulatoError.self) { _ = try m.poissonNoise(dose: 3, samples: bad, seed: 1) } }
         #expect(throws: SimulatoError.self) { _ = try m.poissonNoise(dose: -1, samples: 2, seed: 1) }
+        // The caller's limit is exact: 2 samples of 6 values of 8 bytes.
+        #expect(try m.poissonNoise(dose: 3, samples: 2, seed: 1, memoryLimit: 96).count == 2)
+        #expect(throws: SimulatoError.self) { try m.poissonNoise(dose: 3, samples: 2, seed: 1, memoryLimit: 95) }
+        #expect(throws: SimulatoError.self) {
+            try m.poissonNoise(dosePerArea: 1, samplingX: 0.5, samplingY: 4, samples: 2, seed: 9, memoryLimit: 95)
+        }
         let perArea = try m.poissonNoise(dosePerArea: 1, samplingX: 0.5, samplingY: 4, samples: 2, seed: 9)
         let direct = try m.poissonNoise(dose: 2, samples: 2, seed: 9)
         #expect(perArea.map(\.values) == direct.map(\.values))

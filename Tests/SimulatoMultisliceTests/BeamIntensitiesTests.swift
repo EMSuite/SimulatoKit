@@ -2,7 +2,8 @@
 //  BeamIntensitiesTests.swift
 //  Role: `BeamIntensities` by truths that need no fixture: the integer map between the crystal's hkl and the slab's grid,
 //        the incident beam, the forbidden 002 beam of Si [110] (zero kinematically, growing from zero dynamically), the
-//        lattice's reflections only (no centring-forbidden hkl, SimulatoKit#145), and the refusals. The pins against abTEM are in SimulatoKitParityTests.
+//        lattice's reflections only (no centring-forbidden hkl, SimulatoKit#145), the higher-order Laue zones named on the
+//        side of the Ewald sphere that is bright (SimulatoKit#147), and the refusals. The pins against abTEM are in SimulatoKitParityTests.
 //
 
 import Foundation
@@ -174,6 +175,54 @@ struct BeamIntensitiesTests {
         #expect(BeamIntensities.latticeTranslations(of: mgUnit).isEmpty)
     }
 
+    /// Si [1 1 1]: h u + k v + l w = +1 and −1 fall on different pixels, each the other's inverse. The Ewald sphere cuts the zone
+    /// on the source's side, so the first-order ring is bright under the names of order +1 and dark at the inverse pixels.
+    /// No rule of abTEM's enters: a zone axis pointing the wrong way would swap the two.
+    @Test func theFirstOrderRingIsBrightUnderItsPositiveNames() throws {
+        let si = try Self.silicon()
+        let zone = SIMD3(1, 1, 1)
+        let slab = try SlabBuilder.slab(of: si, zoneAxis: zone, thickness: 100)
+        let potential = try Potential(structure: slab.structure, nx: 98, ny: 168, sliceThicknesses: slab.sliceThicknesses)
+        let wave = Waves.planeWave(beam: try ElectronBeam(energy: 200e3), grid: potential.grid)
+        let exit = try Multislice.run(wave, through: potential)
+        let all = try BeamIntensities(exitWaves: exit, of: slab, naming: .smallestExcitationError(limit: .infinity))
+        let byPixel = Dictionary(uniqueKeysWithValues: zip(all.beams.map(\.index), all.intensities[0]))
+        var ring = 0.0, inverse = 0.0, count = 0
+        for (beam, value) in zip(all.beams, all.intensities[0]) where beam.laueZone == 1 {
+            #expect(beam.hkl.x + beam.hkl.y + beam.hkl.z == 1, "\(beam.hkl)")
+            guard let opposite = byPixel[SIMD2(0, 0) &- beam.index] else { continue }
+            ring += value
+            inverse += opposite
+            count += 1
+        }
+        #expect(count > 50 && ring > 1e-3, "\(count) pixels, \(ring)")
+        #expect(ring > 5 * inverse, "order +1 holds \(ring), its inverse pixels \(inverse)")
+    }
+
+    /// Si [0 0 1]: the pixel of 1 2̄1 1 is no beam by the zero-order names (SimulatoKit#145) and is one by the other, at the
+    /// same place on a slab repeated across; the default limit lists a part of what no limit lists, under the same names.
+    @Test func higherOrderBeamsAreNamedWhereTheZeroOrderHasNone() throws {
+        let si = try Self.silicon()
+        for (across, repeats) in [(1.0, 1), (10.0, 2)] {
+            let slab = try SlabBuilder.slab(of: si, zoneAxis: SIMD3(0, 0, 1), lateralSize: SIMD2(across, across), thickness: 8)
+            try #require(slab.repeats.x == repeats && slab.repeats.y == repeats)
+            let grid = try Grid(nx: 78 * repeats, ny: 78 * repeats, extentX: slab.structure.box.x, extentY: slab.structure.box.y)
+            let wave = Waves.planeWave(beam: try ElectronBeam(energy: 200e3), grid: grid)
+            let zeroOrder = try BeamIntensities(exitWaves: [wave], of: slab)
+            let named = try BeamIntensities(exitWaves: [wave], of: slab, naming: .smallestExcitationError())
+            let every = try BeamIntensities(exitWaves: [wave], of: slab, naming: .smallestExcitationError(limit: .infinity))
+            let pixel = SIMD2(1, -21) &* repeats
+            #expect(!zeroOrder.beams.contains { $0.index == pixel })
+            let b = try #require(named.beamIndex(of: SIMD3(1, -21, 1)))
+            #expect(named.beams[b].index == pixel && named.beams[b].laueZone == 1)
+            #expect(named.beams.first?.hkl == SIMD3(0, 0, 0) && named.beams.first?.laueZone == 0)
+            #expect(named.beams.count < every.beams.count && Set(named.beams).isSubset(of: Set(every.beams)))
+            #expect(every.beams.allSatisfy { BeamIntensities.isReflection($0.hkl, in: slab) })
+            // One name per pixel and one pixel per name.
+            #expect(Set(every.beams.map(\.index)).count == every.beams.count && Set(every.beams.map(\.hkl)).count == every.beams.count)
+        }
+    }
+
     @Test func refusesWavesThatDoNotFitTheSlab() throws {
         let si = try Self.silicon()
         let slab = try SlabBuilder.slab(of: si, zoneAxis: SIMD3(1, 1, 0), thickness: 8)
@@ -184,6 +233,13 @@ struct BeamIntensitiesTests {
             _ = try BeamIntensities(exitWaves: [wave, wave], of: slab, exitPlanes: .last)
         }
         #expect(throws: SimulatoError.self) { _ = try BeamIntensities(exitWaves: [], of: slab, exitPlanes: .last) }
+        // Two energies have two Ewald spheres: refused where the sphere names the beams.
+        let slower = Waves.planeWave(beam: try ElectronBeam(energy: 80e3), grid: grid)
+        let planes = ExitPlanes.afterSlices([0, 1])
+        #expect(try BeamIntensities(exitWaves: [wave, wave, slower], of: slab, exitPlanes: planes).intensities.count == 3)
+        #expect(throws: SimulatoError.mixedEnergies(first: 200e3, other: 80e3)) {
+            _ = try BeamIntensities(exitWaves: [wave, wave, slower], of: slab, exitPlanes: planes, naming: .smallestExcitationError())
+        }
         let other = try Grid(nx: 28, ny: 40, extentX: slab.structure.box.x * 2, extentY: slab.structure.box.y)
         #expect(throws: SimulatoError.gridMismatch) {
             _ = try BeamIntensities(exitWaves: [Waves.planeWave(beam: beam, grid: other)], of: slab, exitPlanes: .last)

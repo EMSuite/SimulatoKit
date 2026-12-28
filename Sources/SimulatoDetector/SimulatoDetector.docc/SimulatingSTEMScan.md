@@ -146,9 +146,11 @@ let value = try OffsetDisc(centre: .zero, radius: 10).detect(flat)
 
 ### Backends and memory
 
-`STEM.scan` also takes an `options:` parameter of type `ExecutionOptions` (SimulatoMultislice). It sets the CPU thread cap, the Metal batch memory and the size of the chunk of positions held at once (`scanChunkBytes`); `ExecutionOptions.standard` is the default.
+`STEM.scan` also takes an `options:` parameter of type `ExecutionOptions` (SimulatoMultislice). It sets the CPU thread cap, the Metal batch memory and the most bytes of waves a CPU scan holds at once (`scanChunkBytes`); `ExecutionOptions.standard` is the default.
 
-On `.cpu` the positions run in chunks and in parallel on at most 8 threads, in rounds of one position per thread. On `.metal` the probes, the transmissions and the diffraction intensities are computed on the GPU in batches (see `Metal on Apple GPUs: pitfalls and design` in SimulatoMultislice). Results from the two backends agree within the registered bounds; use `.cpu` as the reference in tests.
+`memoryLimit:` is the most bytes the detector sums and the positions may take together; a larger scan is refused with `SimulatoError.invalidScan` before it starts. The default is half of the machine's memory. An iPad gives an app less than the machine has, so an app there passes its own limit, with room for `measurements()`, which makes a second array of the size of the sums, and for the prepared potential, which a paused run keeps until `releasePreparation()`.
+
+On `.cpu` the positions run in parallel on at most 8 threads, in rounds of one position per thread. On `.metal` the probes, the transmissions and the diffraction intensities are computed on the GPU in batches (see `Metal on Apple GPUs: pitfalls and design` in SimulatoMultislice). Results from the two backends agree within the registered bounds; use `.cpu` as the reference in tests.
 
 ### Progress, stopping and continuing
 
@@ -165,3 +167,16 @@ do {
     let soFar = run.measurements()   // run.completedConfigurations of run.configurationCount
 }
 ```
+
+A cancel frees the potential of the configuration under way, and the next call builds it again. To look at the image while it fills, or to wait for the user, pause instead: ``STEMRun/advance(pausingWhen:progress:)`` asks its closure after every round of positions (`.cpu`) or batch (`.metal`), returns when it answers true, and keeps what it built. A run paused any number of times gives the numbers of one that ran through.
+
+```swift
+let clock = ContinuousClock()
+while !run.isComplete {
+    let next = clock.now + .seconds(1)
+    try run.advance(pausingWhen: { _ in clock.now >= next })
+    show(run.measurements())
+}
+```
+
+A paused run holds the potential it made ready, on the GPU for `.metal`; ``STEMRun/releasePreparation()`` frees it when the scan is to wait for long.

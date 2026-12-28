@@ -6,15 +6,35 @@
 //        supercell matrix V, so the indices are exact: the crystal's hkl sits at the box frequency V hkl, and a beam of
 //        the zero-order Laue zone has (V hkl)_z = 0. Only reflections of the lattice are beams: an hkl that a centring
 //        translation of the cell forbids (Si's F: mixed parity) is left out, as abTEM's `centering` leaves it out, because
-//        its pixel holds a higher-order Laue zone reflection seen in projection (SimulatoKit#145).
+//        its pixel holds a higher-order Laue zone reflection seen in projection (SimulatoKit#145). With
+//        `Naming.smallestExcitationError` those pixels are beams too, each named as abTEM's defaults name it: by the
+//        reflection nearest the Ewald sphere of all that project onto it (SimulatoKit#147).
 //
 
 import SimulatoCore
 
-/// The intensity of each beam of the zero-order Laue zone in a slab's exit waves, named by the crystal's hkl, at every
-/// stored thickness: the kit side of a dynamical spot table with a thickness slider.
+/// The intensity of each beam in a slab's exit waves, named by the crystal's hkl, at every stored thickness: the kit side of
+/// a dynamical spot table with a thickness slider. The beams are those of the zero-order Laue zone, or every spot of the
+/// pattern with the higher-order zones under their own names (``Naming``).
 public struct BeamIntensities: Sendable, Hashable {
-    /// One beam of the zero-order Laue zone.
+    /// Which reflection names a pixel of the pattern. Reflections of different Laue zones project onto the same pixel; the
+    /// intensity there is the same whichever names it.
+    public enum Naming: Sendable, Hashable {
+        /// By the reflection of the zero-order Laue zone, h u + k v + l w = 0; a pixel that holds none is not listed.
+        case zeroOrderZone
+        /// By the reflection of smallest excitation error |s| of every Laue zone, the one nearest the Ewald sphere, as abTEM
+        /// 1.0.10's `index_diffraction_spots`: the rings of the higher-order Laue zones carry their own hkl. A pixel whose
+        /// smallest |s| is over `limit` [1/Å] is not listed; nil is abTEM's default `sg_max`, λ g_max, with g_max the
+        /// pattern's largest frequency (`.infinity` sets no limit; |g| stays at most g_max, as in abTEM). The error is that
+        /// of a beam along the zone axis: a wave's `tilt` does not enter it, as it does not enter abTEM's unless orientation
+        /// matrices are passed.
+        ///
+        /// Past |g| = √(1 / (λ c)), c the repeat along the beam, a higher-order reflection can lie nearer the sphere than the
+        /// zero-order one on its pixel, and the pixel takes its name. Ask for ``zeroOrderZone`` to read it by the other.
+        case smallestExcitationError(limit: Double? = nil)
+    }
+
+    /// One beam: a pixel of the pattern under the name of one reflection.
     public struct Beam: Sendable, Hashable {
         /// The crystal's Miller indices, in the cell the slab was built from (h a* + k b* + l c*).
         public let hkl: SIMD3<Int>
@@ -23,6 +43,9 @@ public struct BeamIntensities: Sendable, Hashable {
         public let index: SIMD2<Int>
         /// The spatial frequency [1/Å] in the slab's box frame.
         public let spatialFrequency: SIMD2<Double>
+        /// The order of the Laue zone the reflection lies in, h u + k v + l w for the zone axis [u v w] in lowest terms, which
+        /// points at the source: 0 for the zero-order zone, positive for the zones the Ewald sphere cuts.
+        public let laueZone: Int
     }
 
     /// The beams, by |g| and then by hkl (h first).
@@ -34,16 +57,18 @@ public struct BeamIntensities: Sendable, Hashable {
     /// `diffraction_patterns()`; for a plane wave a fraction of the incident beam).
     public let intensities: [[Double]]
 
-    /// The beams of the zero-order Laue zone that the exit waves' cutoff pattern holds (abTEM's
-    /// `diffraction_patterns(max_angle="cutoff")`, |g| at most its largest frequency, abTEM's default `g_max`), read in
-    /// each wave of `exitWaves`. Only reflections of the crystal's lattice are beams (``isReflection(_:in:)``): a centred
+    /// The beams that the exit waves' cutoff pattern holds (abTEM's `diffraction_patterns(max_angle="cutoff")`, |g| at most
+    /// its largest frequency, abTEM's default `g_max`), named by `naming` (the zero-order Laue zone's unless given), read
+    /// in each wave of `exitWaves`. Only reflections of the crystal's lattice are beams (``isReflection(_:in:)``): a centred
     /// cell's forbidden hkl is left out, as abTEM 1.0.10's `index_diffraction_spots` with the lattice's `centering`.
     ///
     /// `exitWaves` are the waves of a run through the slab's slices (`Potential(structure: slab.structure, ...,
     /// sliceThicknesses: slab.sliceThicknesses)`) with `exitPlanes`, in plane order, as `Multislice.run` returns them.
     /// - Throws: `SimulatoError.invalidShape` when the wave count is not the plane count or the waves are on different
-    ///   grids; `gridMismatch` when the grid's extent is not the slab's box; `invalidExitPlanes` as ``ExitPlanes``.
-    public init(exitWaves: [Waves], of slab: Slab, exitPlanes: ExitPlanes = .last) throws {
+    ///   grids; `gridMismatch` when the grid's extent is not the slab's box; `invalidExitPlanes` as ``ExitPlanes``;
+    ///   `mixedEnergies` for waves of different energies named by excitation error.
+    public init(exitWaves: [Waves], of slab: Slab, exitPlanes: ExitPlanes = .last,
+                naming: Naming = .zeroOrderZone) throws {
         let planes = try exitPlanes.planes(sliceCount: slab.sliceThicknesses.count)
         guard exitWaves.count == planes.count, let first = exitWaves.first else {
             throw SimulatoError.invalidShape("\(planes.count) exit planes need \(planes.count) waves, got \(exitWaves.count)")
@@ -51,6 +76,10 @@ public struct BeamIntensities: Sendable, Hashable {
         let grid = first.grid
         for w in exitWaves where !w.grid.matches(grid) {
             throw SimulatoError.invalidShape("the exit waves are on different grids")
+        }
+        // The excitation error is that of one wavelength.
+        if naming != .zeroOrderZone, let other = exitWaves.first(where: { $0.beam.energy != first.beam.energy }) {
+            throw SimulatoError.mixedEnergies(first: first.beam.energy, other: other.beam.energy)
         }
         let box = slab.structure.box
         guard abs(grid.extentX - box.x) <= 1e-9 * box.x, abs(grid.extentY - box.y) <= 1e-9 * box.y else {
@@ -66,7 +95,7 @@ public struct BeamIntensities: Sendable, Hashable {
             }
             thicknesses.append(p < 0 ? 0 : sum)
         }
-        let beams = Self.beams(of: slab, on: grid)
+        let beams = Self.beams(of: slab, on: grid, wavelength: first.beam.wavelength, naming: naming)
         let fft = try FFT2D(nx: grid.nx, ny: grid.ny)
         var intensities: [[Double]] = []
         intensities.reserveCapacity(exitWaves.count)
@@ -216,23 +245,62 @@ public struct BeamIntensities: Sendable, Hashable {
     public static func hkl(atFrequencyIndex index: SIMD2<Int>, in slab: Slab) -> SIMD3<Int>? {
         let r = slab.repeats
         guard index.x % r.x == 0, index.y % r.y == 0 else { return nil }
-        let ux = index.x / r.x, uy = index.y / r.y
-        let v = slab.unit.supercell
-        // V⁻¹ = [b × c | c × a | a × b] / det V for the rows a, b, c of V; the third column meets u_z = 0.
-        let bc = cross(v[1], v[2]), ca = cross(v[2], v[0])
+        return hkl(atBoxFrequency: SIMD3(index.x / r.x, index.y / r.y, 0), of: slab.unit)
+    }
+
+    /// The crystal reflection at the frequency `u` of the unit's box, hkl = V⁻¹ u in exact integers; nil when none sits there.
+    static func hkl(atBoxFrequency u: SIMD3<Int>, of unit: OrthogonalUnit) -> SIMD3<Int>? {
+        let v = unit.supercell
+        // V⁻¹ = [b × c | c × a | a × b] / det V for the rows a, b, c of V.
+        let bc = cross(v[1], v[2]), ca = cross(v[2], v[0]), ab = cross(v[0], v[1])
         let det = dot(v[0], bc)
         guard det != 0 else { return nil }
-        let n = SIMD3(bc.x * ux + ca.x * uy, bc.y * ux + ca.y * uy, bc.z * ux + ca.z * uy)
-        guard n.x % det == 0, n.y % det == 0, n.z % det == 0 else { return nil }
-        let h = SIMD3(n.x / det, n.y / det, n.z / det)
-        guard dot(v[0], h) == ux, dot(v[1], h) == uy, dot(v[2], h) == 0 else { return nil }
+        let x = bc.x * u.x + ca.x * u.y + ab.x * u.z
+        let y = bc.y * u.x + ca.y * u.y + ab.y * u.z
+        let z = bc.z * u.x + ca.z * u.y + ab.z * u.z
+        guard x % det == 0, y % det == 0, z % det == 0 else { return nil }
+        let h = SIMD3(x / det, y / det, z / det)
+        guard dot(v[0], h) == u.x, dot(v[1], h) == u.y, dot(v[2], h) == u.z else { return nil }
         return h
     }
 
-    /// The zero-order beams of the cutoff pattern on `grid` that are reflections of the lattice, by |g| (rounded to 1e−9
-    /// 1/Å) and then by hkl.
-    static func beams(of slab: Slab, on grid: Grid) -> [Beam] {
+    /// The zone axis [u v w] the unit's z runs along, in lowest terms: its third supercell row without the common factor.
+    static func zoneAxis(of unit: OrthogonalUnit) -> SIMD3<Int> {
+        func divisor(_ a: Int, _ b: Int) -> Int { b == 0 ? abs(a) : divisor(b, a % b) }
+        let row = unit.supercell[2]
+        let common = max(1, divisor(divisor(row.x, row.y), row.z))
+        return SIMD3(row.x / common, row.y / common, row.z / common)
+    }
+
+    /// The reflection that names the box frequency (ux, uy) by ``Naming/smallestExcitationError(limit:)``: of the lattice's
+    /// reflections hkl with (V hkl)_xy = (ux, uy), |g| ≤ `gMax` and |s| ≤ `limit`, the one of smallest |s|.
+    ///
+    /// s = −g_z − λ|g|² / 2 with g_z along the beam (abTEM's `excitation_errors`). The unit's z points at the source, so
+    /// g_z = −(V hkl)_z / period: the Ewald sphere cuts the zones of positive order.
+    static func nearestReflection(_ ux: Int, _ uy: Int, _ frequency: SIMD2<Double>, in slab: Slab,
+                                  translations: [SIMD3<Double>], wavelength: Double, gMax: Double,
+                                  limit: Double) -> SIMD3<Int>? {
+        let inPlane = frequency.x * frequency.x + frequency.y * frequency.y
+        let largest = gMax * gMax * (1 + 1e-12)
+        let depth = slab.period
+        let last = Int((max(0, largest - inPlane).squareRoot() * depth).rounded(.down))
+        var best: (error: Double, hkl: SIMD3<Int>)?
+        for uz in -last...last {
+            let gz = -Double(uz) / depth
+            let error = abs(-gz - wavelength * (inPlane + gz * gz) / 2)
+            guard error <= limit, error < best?.error ?? .infinity,
+                  let hkl = Self.hkl(atBoxFrequency: SIMD3(ux, uy, uz), of: slab.unit),
+                  Self.isReflection(hkl, translations: translations) else { continue }
+            best = (error, hkl)
+        }
+        return best?.hkl
+    }
+
+    /// The beams of the cutoff pattern on `grid` that are reflections of the lattice, named by `naming`, by |g| in the
+    /// pattern (rounded to 1e−9 1/Å) and then by hkl.
+    static func beams(of slab: Slab, on grid: Grid, wavelength: Double, naming: Naming) -> [Beam] {
         let translations = latticeTranslations(of: slab.unit)
+        let zone = zoneAxis(of: slab.unit)
         let size = Antialias.cutoffPatternSize(on: grid)
         let lx = grid.extentX, ly = grid.extentY
         let gMax = max(Double((size.nx - 1) / 2) / lx, Double((size.ny - 1) / 2) / ly)
@@ -242,10 +310,22 @@ public struct BeamIntensities: Sendable, Hashable {
                 let gx = Double(px) / lx, gy = Double(py) / ly
                 let g = (gx * gx + gy * gy).squareRoot()
                 guard g <= gMax * (1 + 1e-12) else { continue }
-                guard let reflection = Self.hkl(atFrequencyIndex: SIMD2(px, py), in: slab),
-                      Self.isReflection(reflection, translations: translations) else { continue }
+                let reflection: SIMD3<Int>?
+                switch naming {
+                case .zeroOrderZone:
+                    reflection = Self.hkl(atFrequencyIndex: SIMD2(px, py), in: slab).flatMap {
+                        Self.isReflection($0, translations: translations) ? $0 : nil
+                    }
+                case .smallestExcitationError(let limit):
+                    guard px % slab.repeats.x == 0, py % slab.repeats.y == 0 else { continue }
+                    reflection = nearestReflection(px / slab.repeats.x, py / slab.repeats.y, SIMD2(gx, gy), in: slab,
+                                                   translations: translations, wavelength: wavelength, gMax: gMax,
+                                                   limit: limit ?? wavelength * gMax)
+                }
+                guard let reflection else { continue }
                 let key = (g * 1e9).rounded(.toNearestOrEven)
-                let beam = Beam(hkl: reflection, index: SIMD2(px, py), spatialFrequency: SIMD2(gx, gy))
+                let beam = Beam(hkl: reflection, index: SIMD2(px, py), spatialFrequency: SIMD2(gx, gy),
+                                laueZone: dot(zone, reflection))
                 found.append((key: key, beam: beam))
             }
         }
