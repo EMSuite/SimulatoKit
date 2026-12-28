@@ -27,13 +27,14 @@ extension Multislice {
 
     /// The exit waves of `incidents` on at most `threads` threads, in rounds of one wave per thread: the calling task's
     /// cancellation is checked before each round and by every worker after each slice (`CancellationError`, #127); after
-    /// a round, `round(first index, exit waves)` gets the round's waves in order. Each wave is computed exactly as one
+    /// a round, `round(first index, exit waves)` gets the round's waves in order and says whether to go on (false ends the
+    /// batch there). Each wave is computed exactly as one
     /// sequential run computes it. `workspace` holds the FFT plans and propagators the rounds reuse; pass one to reuse it
     /// across calls (chunks). `afterSlice(j)` runs on the worker after slice j, before its cancellation check.
     package static func forEachCPURound(_ incidents: [Waves], potential: ProjectedPotential, transmissions: [ComplexField],
                                         last: Int, threads: Int, workspace: CPUWorkspace? = nil,
                                         afterSlice: (Int) throws -> Void = { _ in },
-                                        round: (Int, [Waves]) throws -> Void) throws {
+                                        round: (Int, [Waves]) throws -> Bool) throws {
         let count = incidents.count
         let workers = max(1, min(threads, ProcessInfo.processInfo.activeProcessorCount, count))
         let workspace = workspace ?? CPUWorkspace(grid: potential.grid)
@@ -74,8 +75,18 @@ extension Multislice {
             if let error = failure.withLock({ $0 }) { throw error }
             let waves = results.withLock { r in (0..<size).map { r[$0]! } }
             first += size
-            try round(base, waves)
+            guard try round(base, waves) else { return }
         }
+    }
+
+    /// The same through a potential prepared on `.cpu` (a programming error for one prepared on `.metal`).
+    package static func forEachCPURound(_ incidents: [Waves], prepared: PreparedBatch, threads: Int,
+                                        round: (Int, [Waves]) throws -> Bool) throws {
+        guard case .cpu(let potential, let transmissions, let workspace) = prepared.storage else {
+            preconditionFailure("forEachCPURound: the potential was prepared on .metal")
+        }
+        try forEachCPURound(incidents, potential: potential, transmissions: transmissions,
+                            last: potential.slices.count - 1, threads: threads, workspace: workspace, round: round)
     }
 
     /// The exit waves (after the last slice) of a batch of incident waves through one potential: on `.cpu` on at most
@@ -200,6 +211,7 @@ extension Multislice {
             out += waves
             reporter.report(SimulationProgress(stage: .propagating, completed: out.count, total: count, unit: .positions,
                                                fraction: Double(out.count) / Double(count)))
+            return true
         }
         return out
     }

@@ -2,20 +2,27 @@
 //  STEMRun.swift
 //  Role: the STEM loop as a value that can stop and continue: configurations outer, positions inner, every finished
 //        position added to its detector sums in configuration order, so a run stopped (cancelled) and continued gives
-//        the numbers of an uninterrupted run (bit for bit on .cpu, within the registered tolerance on .metal).
+//        the numbers of an uninterrupted run (bit for bit on .cpu, within the registered tolerance on .metal). A run
+//        paused between two rounds also keeps what it prepared, so it goes on without building its potential again.
 //
 
 import SimulatoCore
 import SimulatoMultislice
 import SimulatoProbe
+import Synchronization
 
-/// A STEM scan that can stop and continue.
+/// A STEM scan that can pause, stop and continue.
 ///
 /// ``run(progress:)`` scans the configurations in order and, within one, the positions in order. When its task is
 /// cancelled it throws `CancellationError` within one slice on the CPU (the round of positions under way, one per thread,
 /// is dropped) or after the chunk of slices under way on Metal, and keeps every position finished before; calling ``run(progress:)`` again continues from there. The
 /// configurations' seeds are fixed by their index (`FrozenPhonons.configurationSeed`), so a continued run equals an
 /// uninterrupted one. The run is a value: keep the one that was stopped, and continue that one.
+///
+/// ``advance(pausingWhen:progress:)`` scans the same way and returns early when asked to pause. A pause drops no position
+/// and keeps the potential of the configuration under way, which a cancel frees and a continued run builds again: pause to
+/// show the image as it fills or to wait for the user, cancel to stop at once. ``releasePreparation()`` frees what a paused
+/// run holds.
 public struct STEMRun: Sendable {
     enum Source: Sendable {
         case built([ProjectedPotential])
@@ -38,6 +45,8 @@ public struct STEMRun: Sendable {
     public private(set) var completedConfigurations = 0
     /// The positions finished in the configuration under way (they hold one configuration more than the others).
     public private(set) var completedPositions = 0
+    /// What a pause kept for the next call; nil in a run that was not paused.
+    private var kept: KeptPreparation?
 
     /// Through built potentials, one per frozen-phonon configuration (one for a static structure).
     /// - Throws: `SimulatoError.invalidScan` for no potential, a scan whose shape does not hold its positions or whose
@@ -116,29 +125,58 @@ public struct STEMRun: Sendable {
     /// - Throws: `CancellationError` when the task is cancelled (what was finished is kept: call again to continue); the
     ///   simulation's errors (after one of those the run's sums may hold part of a round: start a new run).
     public mutating func run(progress: SimulationProgressHandler? = nil) throws -> [ScanMeasurement] {
-        var reporter = SimulationProgressReporter(progress, interval: options.progressInterval)
-        // What does not depend on the configuration is made once for all of them (#61): on `.cpu` the probe's spectrum
-        // (`ProbeBuilder`), the FFT plans and the propagators; on `.metal` the probe's centred spectrum.
-        var builder: ProbeBuilder?
-        var workspace: CPUWorkspace?
-        var spectrum: ComplexField?
-        while completedConfigurations < configurationCount {
-            reporter.report(snapshot(.preparing, slicesDone: 0, slices: 1, fractionKnown: false))
-            try Task.checkCancellation()
-            switch backend {
-            case .cpu:
-                let made = try builder ?? ProbeBuilder(probe)
-                builder = made
-                try cpuConfiguration(&reporter, builder: made, workspace: &workspace)
-            case .metal:
-                let made = spectrum ?? probe.centredSpectrum()
-                spectrum = made
-                try metalConfiguration(&reporter, spectrum: made)
-            }
-            completedConfigurations += 1
-            completedPositions = 0
-        }
+        try advance(pausingWhen: { _ in false }, progress: progress)
         return measurements()
+    }
+
+    /// Scans what is left until `pause` returns true or the scan is complete (``isComplete``); read ``measurements()`` for
+    /// the result so far and call again to go on. A run paused any number of times gives the numbers of one that ran
+    /// through, and builds each configuration's potential once.
+    ///
+    /// `pause` gets the progress after every round of positions on `.cpu` (one per thread) and after every batch on `.metal`
+    /// (`ExecutionOptions.metalBatchBytes`: some seconds for a thick specimen on a large grid; a cancel ends the batch
+    /// sooner and drops it). It is called on the thread that runs the scan, however short the time since the last call. To
+    /// give an image every second, compare the clock with a deadline in it.
+    ///
+    /// Between two calls the run holds the transmission functions of the configuration under way (on the GPU for `.metal`).
+    /// Copies of a paused run share them: the first to go on takes them, another builds its own.
+    /// - Throws: as ``run(progress:)``.
+    public mutating func advance(pausingWhen pause: (SimulationProgress) -> Bool,
+                                 progress: SimulationProgressHandler? = nil) throws {
+        guard !isComplete else { return }
+        try Task.checkCancellation()
+        var reporter = SimulationProgressReporter(progress, interval: options.progressInterval)
+        // Out of the run while it scans: a cancel or an error frees it.
+        var preparation = kept?.take() ?? Preparation()
+        kept = nil
+        while !isComplete {
+            if preparation.potential == nil {
+                reporter.report(snapshot(.preparing, slicesDone: 0, slices: 1, fractionKnown: false))
+            }
+            try Task.checkCancellation()
+            let paused: Bool
+            switch backend {
+            case .cpu: paused = try cpuConfiguration(&reporter, &preparation, pausingWhen: pause)
+            case .metal: paused = try metalConfiguration(&reporter, &preparation, pausingWhen: pause)
+            }
+            if completedPositions == positions.count {
+                completedConfigurations += 1
+                completedPositions = 0
+                preparation.potential = nil
+            }
+            if paused {
+                if !isComplete { kept = KeptPreparation(preparation) }
+                return
+            }
+        }
+    }
+
+    /// Frees the memory a paused run holds (the transmission functions of its configuration, FFT plans), for every copy of
+    /// it: for a scan that waits while something else needs the memory. The run goes on from where it paused and builds
+    /// them again.
+    public mutating func releasePreparation() {
+        _ = kept?.take()
+        kept = nil
     }
 
     /// The progress now, with `slicesDone` of `slices` of the next positions' batch propagated.
@@ -154,82 +192,111 @@ public struct STEMRun: Sendable {
                                   configurationCount: k > 1 ? k : nil)
     }
 
-    /// One configuration on the CPU. `workspace` is the run's (made here when none is, or when this configuration's
-    /// grid differs from the one it was made for, so reuse never changes a bit).
-    mutating func cpuConfiguration(_ reporter: inout SimulationProgressReporter, builder: ProbeBuilder,
-                                   workspace kept: inout CPUWorkspace?) throws {
-        let potential: ProjectedPotential
+    /// The potential of the configuration under way made ready: on `.cpu` its transmission functions (with `workspace`'s FFT
+    /// plans and propagators when it was made for the same grid, so reuse never changes a bit), on `.metal` on the GPU.
+    func preparedPotential(workspace: CPUWorkspace?) throws -> PreparedBatch {
         switch source {
-        case .built(let p): potential = p[completedConfigurations]
-        case .lazy(let p): potential = try p[completedConfigurations].build()
+        case .built(let p):
+            return try Multislice.prepareBatch(p[completedConfigurations], beam: probe.beam, tilt: probe.tilt,
+                                               backend: backend, options: options, workspace: workspace)
+        case .lazy(let p):
+            return try Multislice.prepareBatch(p[completedConfigurations], beam: probe.beam, tilt: probe.tilt,
+                                               backend: backend, options: options, workspace: workspace)
         }
-        try Task.checkCancellation()
-        let transmissions = try Multislice.transmissionFunctions(potential, beam: probe.beam)
+    }
+
+    /// What is left of one configuration on the CPU, until its end or a round after which `pause` returns true (then the
+    /// result is true).
+    mutating func cpuConfiguration(_ reporter: inout SimulationProgressReporter, _ preparation: inout Preparation,
+                                   pausingWhen pause: (SimulationProgress) -> Bool) throws -> Bool {
+        let builder = try preparation.builder ?? ProbeBuilder(probe)
+        preparation.builder = builder
+        let prepared = try preparation.potential ?? preparedPotential(workspace: preparation.workspace)
+        preparation.potential = prepared
+        preparation.workspace = prepared.workspace
         // Positions in chunks of `options.scanChunkBytes`, so the waves of one chunk only are held (13 MB per position
         // at 480²).
         let chunk = max(1, options.scanChunkBytes / (probe.grid.count * 16 * 2))
-        // One workspace (FFT plans and propagators) for every chunk and every configuration of the run.
-        let workspace = kept?.reused(for: potential.grid) ?? CPUWorkspace(grid: potential.grid)
-        kept = workspace
         let positions = positions, detectors = detectors, counts = counts
         var sums: [[Double]] = []
         swap(&sums, &self.sums)
         defer { swap(&sums, &self.sums) }
-        while completedPositions < positions.count {
+        var paused = false
+        while !paused, completedPositions < positions.count {
             let first = completedPositions
             let incidents = try (first..<min(first + chunk, positions.count)).map { try builder.build(at: positions[$0]) }
-            try Multislice.forEachCPURound(incidents, potential: potential, transmissions: transmissions,
-                                           last: potential.slices.count - 1,
-                                           threads: options.maximumCPUThreads,
-                                           workspace: workspace) { base, waves in
+            try Multislice.forEachCPURound(incidents, prepared: prepared, threads: options.maximumCPUThreads) { base, waves in
                 for (offset, exit) in waves.enumerated() {
                     try STEM.accumulate(DiffractionIntensity(exit), at: first + base + offset, detectors, counts, &sums)
                 }
                 completedPositions = first + base + waves.count
                 reporter.report(snapshot(.scanning))
+                paused = pause(snapshot(.scanning))
+                return !paused
             }
         }
+        return paused
     }
 
-    /// One configuration on Metal, from the run's centred probe `spectrum`.
-    mutating func metalConfiguration(_ reporter: inout SimulationProgressReporter, spectrum: ComplexField) throws {
+    /// The same on Metal, a batch of positions where the CPU has a round.
+    mutating func metalConfiguration(_ reporter: inout SimulationProgressReporter, _ preparation: inout Preparation,
+                                     pausingWhen pause: (SimulationProgress) -> Bool) throws -> Bool {
         let start = completedPositions
         let remaining = positions.count - start
-        guard remaining > 0 else { return }
-        let probe = probe, positions = positions, detectors = detectors, counts = counts, options = options
+        guard remaining > 0 else { return false }
+        let spectrum = preparation.spectrum ?? probe.centredSpectrum()
+        preparation.spectrum = spectrum
+        let prepared = try preparation.potential ?? preparedPotential(workspace: nil)
+        preparation.potential = prepared
+        let slices = prepared.sliceCount
+        let probe = probe, positions = positions, detectors = detectors, counts = counts
         var sums: [[Double]] = []
         swap(&sums, &self.sums)
         defer { swap(&sums, &self.sums) }
-        let slices: Int
-        switch source {
-        case .built(let p): slices = p[completedConfigurations].slices.count
-        case .lazy(let p): slices = p[completedConfigurations].sliceCount
-        }
-        switch source {
-        case .built(let p):
-            try Multislice.metalScanIntensities(
-                spectrum: spectrum, positions: remaining, ramps: { try probe.shiftRamps(at: positions[start + $0]) },
-                through: p[completedConfigurations], beam: probe.beam, tilt: probe.tilt, options: options,
-                afterChunk: { _, done, used in
-                    reporter.report(snapshot(.scanning, slicesDone: done, slices: slices, batch: done < slices ? used : 0))
-                },
-                deliver: { q, values in
-                    let intensity = DiffractionIntensity.unchecked(grid: probe.grid, beam: probe.beam, values: values)
-                    try STEM.accumulate(intensity, at: start + q, detectors, counts, &sums)
-                    completedPositions = start + q + 1
-                })
-        case .lazy(let p):
-            try Multislice.metalScanIntensities(
-                spectrum: spectrum, positions: remaining, ramps: { try probe.shiftRamps(at: positions[start + $0]) },
-                through: p[completedConfigurations], beam: probe.beam, tilt: probe.tilt, options: options,
-                afterChunk: { _, done, used in
-                    reporter.report(snapshot(.scanning, slicesDone: done, slices: slices, batch: done < slices ? used : 0))
-                },
-                deliver: { q, values in
-                    let intensity = DiffractionIntensity.unchecked(grid: probe.grid, beam: probe.beam, values: values)
-                    try STEM.accumulate(intensity, at: start + q, detectors, counts, &sums)
-                    completedPositions = start + q + 1
-                })
+        var paused = false
+        try Multislice.metalScanIntensities(
+            spectrum: spectrum, positions: remaining, ramps: { try probe.shiftRamps(at: positions[start + $0]) },
+            prepared: prepared, options: options,
+            afterChunk: { _, done, used in
+                reporter.report(snapshot(.scanning, slicesDone: done, slices: slices, batch: done < slices ? used : 0))
+            },
+            afterBatch: { _ in
+                paused = pause(snapshot(.scanning))
+                return !paused
+            },
+            deliver: { q, values in
+                let intensity = DiffractionIntensity.unchecked(grid: probe.grid, beam: probe.beam, values: values)
+                try STEM.accumulate(intensity, at: start + q, detectors, counts, &sums)
+                completedPositions = start + q + 1
+            })
+        return paused
+    }
+}
+
+/// What a scan makes once and reuses. The probe's spectrum (`builder` on `.cpu`, `spectrum` on `.metal`), the FFT plans and
+/// the propagators serve every configuration (#61); `potential` is the configuration's under way.
+///
+/// Unchecked: the FFT plans are for one thread at a time, and one run at a time holds a preparation (`KeptPreparation`).
+struct Preparation: @unchecked Sendable {
+    var builder: ProbeBuilder?
+    var workspace: CPUWorkspace?
+    var spectrum: ComplexField?
+    var potential: PreparedBatch?
+}
+
+/// The preparation a paused run left, shared by the run's copies and handed to the first that asks: the others find none, so
+/// two copies that go on at once never use the same FFT plans.
+final class KeptPreparation: Sendable {
+    private let preparation: Mutex<Preparation?>
+
+    init(_ preparation: Preparation) {
+        self.preparation = Mutex(preparation)
+    }
+
+    func take() -> Preparation? {
+        preparation.withLock { held in
+            defer { held = nil }
+            return held
         }
     }
 }

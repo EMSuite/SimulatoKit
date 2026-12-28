@@ -24,7 +24,7 @@ API reference (DocC, one catalogue per module):
 | Product | What it does |
 |---|---|
 | `SimulatoCore` | the electron beam (wavelength, interaction parameter), grids of any length from 2, complex and real fields, waves (intensity, diffraction pattern, beam tilt, Fourier resampling `Waves.resampled`), the antialias aperture, a minimal orthogonal-cell `AtomicStructure`, a crystal cell (`CrystalCell`) turned to a zone axis and cut into an orthogonal slab (`SlabBuilder`, abTEM's `orthogonalize_cell`), a float64 FFT; on images: `integratingGradient`, `integrateDisc`, `tiled`, `gaussianFiltered`, `cropped`, `relativeDifference` |
-| `SimulatoMultislice` | the Lobato (default) and Kirkland parameterisations (`Parameterization`), slicing, the projected potential (from a grid or a sampling), transmission and Fresnel propagation, `Multislice.run` / `runBatch` on `.cpu` and `.metal`, `SimulationPlan` (sampling, grid, memory and time before a run), `BeamIntensities` (each zone-axis beam of a slab's exit waves by the crystal's hkl, at every stored thickness), frozen phonons, `ExecutionOptions` and `MetalAccuracy` |
+| `SimulatoMultislice` | the Lobato (default) and Kirkland parameterisations (`Parameterization`), slicing, the projected potential (from a grid or a sampling), transmission and Fresnel propagation, `Multislice.run` / `runBatch` on `.cpu` and `.metal`, `SimulationPlan` (sampling, grid, memory and time before a run), `BeamIntensities` (each zone-axis beam of a slab's exit waves by the crystal's hkl, at every stored thickness; the higher-order Laue zones too with `naming:`), frozen phonons, `ExecutionOptions` and `MetalAccuracy` |
 | `SimulatoProbe` | the soft aperture, polar aberrations C10 to C56, the probe at a position, `GridScan` and `LineScan`, `ContrastTransferFunction` (envelopes, Scherzer defocus, point resolution, crossover angle, radial profiles), `Waves.applying` for HRTEM and `images(of:defocus:tile:backend:)` for a series over defocus and thickness, on `.cpu` or `.metal` |
 | `SimulatoDetector` | annular (BF, ADF, HAADF), pixelated (4D-STEM), segmented (DPC), `CenterOfMassDetector` and `WavesDetector` (the exit wave at every position); `STEM.scan` over a grid or a line, averaged over frozen-phonon configurations; line interpolation (`interpolateLine`) and line profiles (`lineProfiles(for:)`), integrated centre of mass (`integratedCenterOfMass`), Gaussian source size and Poisson noise |
 
@@ -145,7 +145,8 @@ ran, which slows the CPU side most: read the Metal-to-CPU ratios as upper bounds
 stage, a count with its unit and the fraction of the run, nil while the run prepares), at most ten times a second, never after
 a cancel. Cancelling the task that runs them stops them with `CancellationError` after the slice (`.cpu`) or chunk (`.metal`)
 under way. A `STEMRun` keeps a stopped scan's finished positions and frozen-phonon configurations and continues it, with the
-numbers of an uninterrupted run.
+numbers of an uninterrupted run. To show the image as it fills, `stemRun.advance(pausingWhen:)` returns between two rounds of
+positions when its closure says so and keeps the potential it built, so going on costs nothing.
 
 ```swift
 // continuing the quick start: a small scan that can stop (cancel the task that runs it) and continue

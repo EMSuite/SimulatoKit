@@ -281,6 +281,16 @@ func checkDetector(_ r: inout Report) {
         let twice = try run.run()
         r.check("run to the end: complete, the mean over two equal configurations is the one-potential scan",
                 run.isComplete && twice[0].values == plain[0].values)
+        var paused = try STEMRun(probe: probe, potentials: [potential, potential], scan: scan, detectors: [detector],
+                                 options: options)
+        var pauses = 0
+        while !paused.isComplete {
+            try paused.advance(pausingWhen: { _ in true })
+            pauses += 1
+            if pauses == 2 { paused.releasePreparation() }
+        }
+        r.check("a run paused after every round is the run that was not", pauses == 10
+                && paused.measurements()[0].values == twice[0].values)
     }
 }
 

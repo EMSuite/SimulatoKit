@@ -165,3 +165,16 @@ do {
     let soFar = run.measurements()   // run.completedConfigurations of run.configurationCount
 }
 ```
+
+A cancel frees the potential of the configuration under way, and the next call builds it again. To look at the image while it fills, or to wait for the user, pause instead: ``STEMRun/advance(pausingWhen:progress:)`` asks its closure after every round of positions (`.cpu`) or batch (`.metal`), returns when it answers true, and keeps what it built. A run paused any number of times gives the numbers of one that ran through.
+
+```swift
+let clock = ContinuousClock()
+while !run.isComplete {
+    let next = clock.now + .seconds(1)
+    try run.advance(pausingWhen: { _ in clock.now >= next })
+    show(run.measurements())
+}
+```
+
+A paused run holds its transmission functions, on the GPU for `.metal`; ``STEMRun/releasePreparation()`` frees them when it is to wait for long.
