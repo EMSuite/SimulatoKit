@@ -792,11 +792,13 @@ extension MetalMultislice {
 
     /// Scans: for each position the probe IFFT(Ψ₀ · r_x ⊗ r_y) built on the GPU,
     /// propagated, and its diffraction intensity |FFT(ψ)|² · scale read back widened to float64, `deliver(position, values)`.
+    /// `afterBatch(positions done)` after each batch is delivered, with no lock held: false ends the scan there.
     static func scanIntensities(spectrum: ComplexField, positions count: Int,
                                 ramps: (Int) throws -> (x: ComplexField, y: ComplexField),
                                 potential p: MetalPreparedPotential, intensityScale: Double,
                                 options: ExecutionOptions = .standard,
                                 afterChunk: (Int, Int, Int) throws -> Void = { _, _, _ in },
+                                afterBatch: (Int) throws -> Bool = { _ in true },
                                 deliver: (Int, [Double]) throws -> Void) throws {
         let engine = try MetalEngine.require()
         let nx = p.grid.nx, ny = p.grid.ny, n = p.grid.count
@@ -878,38 +880,30 @@ extension MetalMultislice {
                     throw error
                 }
             }
+            guard try afterBatch(start + used) else { return }
         }
     }
 }
 
 extension Multislice {
     /// A scan on Metal, for the STEM driver: the probe Ψ₀ (`spectrum`, normalised,
-    /// unshifted) shifted by `ramps(q)` and built on the GPU, propagated through `potential`, and the diffraction
+    /// unshifted) shifted by `ramps(q)` and built on the GPU, propagated through the potential `prepared` on `.metal` (by
+    /// `prepareBatch`, with the same `options`; one prepared on `.cpu` is a programming error), and the diffraction
     /// intensity |FFT(ψ)|² of each position delivered in position order, widened to float64. `afterChunk(first position
-    /// of the batch, slices done, positions in the batch)` after each chunk of slices, with no lock held.
+    /// of the batch, slices done, positions in the batch)` after each chunk of slices and `afterBatch(positions done)` after
+    /// each batch, false to end the scan there, both with no lock held.
     package static func metalScanIntensities(spectrum: ComplexField, positions: Int,
                                              ramps: (Int) throws -> (x: ComplexField, y: ComplexField),
-                                             through potential: ProjectedPotential, beam: ElectronBeam,
-                                             tilt: SIMD2<Double> = .zero, options: ExecutionOptions = .standard,
+                                             prepared: PreparedBatch, options: ExecutionOptions = .standard,
                                              afterChunk: (Int, Int, Int) throws -> Void = { _, _, _ in },
+                                             afterBatch: (Int) throws -> Bool = { _ in true },
                                              deliver: (Int, [Double]) throws -> Void) throws {
-        let engine = try MetalEngine.require()
-        let prepared = try MetalMultislice.prepare(potential, beam: beam, tilt: tilt, options: options, engine: engine)
-        try MetalMultislice.scanIntensities(spectrum: spectrum, positions: positions, ramps: ramps, potential: prepared,
-                                            intensityScale: 1, options: options, afterChunk: afterChunk, deliver: deliver)
-    }
-
-    /// The same through a `Potential` built on the GPU.
-    package static func metalScanIntensities(spectrum: ComplexField, positions: Int,
-                                             ramps: (Int) throws -> (x: ComplexField, y: ComplexField),
-                                             through potential: Potential, beam: ElectronBeam,
-                                             tilt: SIMD2<Double> = .zero, options: ExecutionOptions = .standard,
-                                             afterChunk: (Int, Int, Int) throws -> Void = { _, _, _ in },
-                                             deliver: (Int, [Double]) throws -> Void) throws {
-        let engine = try MetalEngine.require()
-        let prepared = try MetalMultislice.prepare(potential, beam: beam, tilt: tilt, options: options, engine: engine)
-        try MetalMultislice.scanIntensities(spectrum: spectrum, positions: positions, ramps: ramps, potential: prepared,
-                                            intensityScale: 1, options: options, afterChunk: afterChunk, deliver: deliver)
+        guard case .metal(let potential) = prepared.storage else {
+            preconditionFailure("metalScanIntensities: the potential was prepared on .cpu")
+        }
+        try MetalMultislice.scanIntensities(spectrum: spectrum, positions: positions, ramps: ramps, potential: potential,
+                                            intensityScale: 1, options: options, afterChunk: afterChunk,
+                                            afterBatch: afterBatch, deliver: deliver)
     }
 }
 

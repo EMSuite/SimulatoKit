@@ -2,7 +2,8 @@
 //  STEMRunTests.swift
 //  Role: a STEM scan that stops and continues: a cancelled run keeps its finished positions and configurations, a
 //        continued run equals an uninterrupted one bit for bit on the CPU, progress counts positions and configurations
-//        and reaches 1, and a handler changes no number.
+//        and reaches 1, and a handler changes no number. A paused run builds each potential once and equals one that ran
+//        through, whichever of its copies goes on (SimulatoKit#134).
 //
 
 import Testing
@@ -106,5 +107,126 @@ struct STEMRunTests {
         _ = try STEM.scan(probe: probe, potentials: [potentials[0]], scan: scan, detectors: detectors,
                           options: Self.twoThreads, progress: one.handler)
         #expect(one.all.allSatisfy { $0.configuration == nil && $0.configurationCount == nil })
+    }
+
+    /// Advances `run` one round (or Metal batch) at a time until it is complete; the pauses it took.
+    static func finishInSteps(_ run: inout STEMRun) throws -> Int {
+        var pauses = 0
+        while !run.isComplete {
+            let before = (run.completedConfigurations, run.completedPositions)
+            try run.advance(pausingWhen: { _ in true })
+            try #require(before != (run.completedConfigurations, run.completedPositions), "a step finishes at least a round")
+            if !run.isComplete { pauses += 1 }
+        }
+        return pauses
+    }
+
+    @Test(arguments: [false, true])
+    func aRunPausedAfterEveryRoundEqualsOneThatRanThrough(built: Bool) throws {
+        let (probe, lazy, scan, detectors) = try Self.setup()
+        func fresh() throws -> STEMRun {
+            built ? try STEMRun(probe: probe, potentials: lazy.map { try $0.build() }, scan: scan, detectors: detectors,
+                                options: Self.twoThreads)
+                : try STEMRun(probe: probe, potentials: lazy, scan: scan, detectors: detectors, options: Self.twoThreads)
+        }
+        var through = try fresh(), paused = try fresh()
+        let (whole, once) = try PreparedOnceTests.counting { try through.run() }
+        let (pauses, counter) = try PreparedOnceTests.counting { try Self.finishInSteps(&paused) }
+        // Nine positions, two threads: five rounds in each of three configurations, the last of which ends the run.
+        #expect(pauses == 14)
+        #expect(paused.measurements().map(\.values) == whole.map(\.values))
+        // One preparation per configuration and one probe, as in one go.
+        #expect(counter.preparationCount == 3 && once.preparationCount == 3)
+        #expect(counter.slicePotentialCount == once.slicePotentialCount && counter.transmissionCount == once.transmissionCount)
+        #expect(counter.probeSpectrumCount == 1 && counter.fftPlanCount == once.fftPlanCount)
+        // Every probe is built once: a pause drops none of those made ahead.
+        #expect(once.probeCount == 27 && counter.probeCount == 27)
+        // Complete, it has nothing left: no work, no pause asked for.
+        try paused.advance(pausingWhen: { _ in Issue.record("nothing to pause"); return true })
+        #expect(paused.measurements().map(\.values) == whole.map(\.values))
+    }
+
+    @Test func aPauseStopsWhereItIsAskedAndReportsOnlyWhatItPrepares() throws {
+        let (probe, potentials, scan, detectors) = try Self.setup()
+        var run = try STEMRun(probe: probe, potentials: potentials, scan: scan, detectors: detectors, options: Self.twoThreads)
+        try run.advance(pausingWhen: { $0.configuration == 1 && $0.completed == 4 })
+        #expect(run.completedConfigurations == 1 && run.completedPositions == 4)
+        // Its potential is kept, so it does not prepare again until the next configuration.
+        let log = ProgressLog()
+        try run.advance(pausingWhen: { $0.configuration == 2 }, progress: log.handler)
+        #expect(log.all.map(\.stage) == [.scanning, .scanning, .scanning, .preparing, .scanning])
+        // A pause on a configuration's last round leaves the next one to start.
+        try run.advance(pausingWhen: { $0.completed == $0.total })
+        #expect(run.isComplete)
+        #expect(try run.run().map(\.values)
+                == STEM.scan(probe: probe, potentials: potentials, scan: scan, detectors: detectors).map(\.values))
+    }
+
+    /// Copies of a paused run share what it kept: the first to go on takes it, the other builds its own, and both end equal,
+    /// also side by side. A released or cancelled run builds again.
+    @Test func copiesOfAPausedRunGoOnApart() async throws {
+        let (probe, potentials, scan, detectors) = try Self.setup()
+        let whole = try STEM.scan(probe: probe, potentials: potentials, scan: scan, detectors: detectors)
+        func paused() throws -> STEMRun {
+            var run = try STEMRun(probe: probe, potentials: potentials, scan: scan, detectors: detectors, options: Self.twoThreads)
+            try run.advance(pausingWhen: { $0.completed == 4 })
+            return run
+        }
+        let shared = try paused()
+        let ends = try await withThrowingTaskGroup(of: [[Double]].self) { group in
+            for _ in 0..<4 {
+                group.addTask {
+                    var copy = shared
+                    return try copy.run().map(\.values)
+                }
+            }
+            return try await group.reduce(into: []) { $0.append($1) }
+        }
+        #expect(ends.count == 4 && ends.allSatisfy { $0 == whole.map(\.values) })
+
+        // The first copy prepares the two configurations left, the second the one under way too.
+        let run = try paused()
+        var first = run, second = run
+        #expect(try PreparedOnceTests.counting { try first.run() }.1.preparationCount == 2)
+        #expect(try PreparedOnceTests.counting { try second.run() }.1.preparationCount == 3)
+
+        var released = try paused()
+        released.releasePreparation()
+        let (values, counter) = try PreparedOnceTests.counting { try released.run() }
+        #expect(counter.preparationCount == 3 && values.map(\.values) == whole.map(\.values))
+
+        // A cancel during the pause frees what was kept: the next call prepares all three.
+        let interrupted = try await Task {
+            var run = try paused()
+            withUnsafeCurrentTask { $0?.cancel() }
+            #expect(throws: CancellationError.self) { try run.run() }
+            return run
+        }.value
+        var goesOn = interrupted
+        #expect(try PreparedOnceTests.counting { try goesOn.run() }.1.preparationCount == 3)
+
+        // A cancel after a pause keeps the finished positions, as in a run that never paused.
+        var cancelled = try await Self.stopped(try paused()) { $0.stage == .scanning && $0.completed == 8 }
+        #expect(cancelled.completedConfigurations == 0 && cancelled.completedPositions == 8)
+        #expect(try cancelled.run().map(\.values) == whole.map(\.values))
+    }
+
+    @Test(.enabled(if: Multislice.metalIsAvailable, "no Metal device"))
+    func aMetalRunPausedAfterEveryBatchEqualsOneThatRanThrough() throws {
+        let (probe, potentials, scan, detectors) = try Self.setup()
+        // Batches of two positions (a 32² wave costs 32 · 32 · 24 bytes): five in each configuration.
+        let options = ExecutionOptions(metalBatchBytes: 2 * 32 * 32 * 24, progressInterval: .zero)
+        var through = try STEMRun(probe: probe, potentials: potentials, scan: scan, detectors: detectors, backend: .metal,
+                                  options: options)
+        var paused = through
+        let (whole, once) = try PreparedOnceTests.counting { try through.run() }
+        let (pauses, counter) = try PreparedOnceTests.counting { try Self.finishInSteps(&paused) }
+        #expect(pauses == 14)
+        #expect(counter.preparationCount == 3 && once.preparationCount == 3)
+        #expect(counter.probeSpectrumCount == 1 && counter.deviceWaitCount == once.deviceWaitCount)
+        for (a, b) in zip(paused.measurements(), whole) {
+            let bound = MetalAccuracy.registered.detectorBound(imageMaximum: b.values.max() ?? 0)
+            #expect(zip(a.values, b.values).allSatisfy { abs($0 - $1) <= bound })
+        }
     }
 }

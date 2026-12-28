@@ -25,6 +25,11 @@ extension Multislice {
     /// with its own FFT plan; every exit wave is computed exactly as one sequential run computes it (bit for bit).
     public static let maximumCPUThreads = ExecutionOptions.standard.maximumCPUThreads
 
+    /// The waves of one CPU round: `threads`, at most the processors the machine has, at least 1.
+    package static func cpuWorkers(_ threads: Int) -> Int {
+        max(1, min(threads, ProcessInfo.processInfo.activeProcessorCount))
+    }
+
     /// The exit waves of `incidents` on at most `threads` threads, in rounds of one wave per thread: the calling task's
     /// cancellation is checked before each round and by every worker after each slice (`CancellationError`, #127); after
     /// a round, `round(first index, exit waves)` gets the round's waves in order. Each wave is computed exactly as one
@@ -35,7 +40,7 @@ extension Multislice {
                                         afterSlice: (Int) throws -> Void = { _ in },
                                         round: (Int, [Waves]) throws -> Void) throws {
         let count = incidents.count
-        let workers = max(1, min(threads, ProcessInfo.processInfo.activeProcessorCount, count))
+        let workers = min(cpuWorkers(threads), count)
         let workspace = workspace ?? CPUWorkspace(grid: potential.grid)
         try workspace.reservePlans(workers)
         let thicknesses = Set(potential.slices.map(\.thickness))
@@ -76,6 +81,16 @@ extension Multislice {
             first += size
             try round(base, waves)
         }
+    }
+
+    /// The same through a potential prepared on `.cpu` (a programming error for one prepared on `.metal`).
+    package static func forEachCPURound(_ incidents: [Waves], prepared: PreparedBatch, threads: Int,
+                                        round: (Int, [Waves]) throws -> Void) throws {
+        guard case .cpu(let potential, let transmissions, let workspace) = prepared.storage else {
+            preconditionFailure("forEachCPURound: the potential was prepared on .metal")
+        }
+        try forEachCPURound(incidents, potential: potential, transmissions: transmissions,
+                            last: potential.slices.count - 1, threads: threads, workspace: workspace, round: round)
     }
 
     /// The exit waves (after the last slice) of a batch of incident waves through one potential: on `.cpu` on at most
