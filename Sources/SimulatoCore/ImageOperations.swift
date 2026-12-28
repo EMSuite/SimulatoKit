@@ -86,7 +86,7 @@ extension RealField {
     /// With `interpolate` [Å], the image is first resampled to that sampling along both axes (abTEM's `interpolate=`,
     /// which calls `Images.interpolate` with its defaults: `interpolated(samplingX:samplingY:)`, method "fft", values kept)
     /// and the disc is integrated on the finer pixels, so a sum grows with the pixel count; `memoryLimit` is the most bytes
-    /// that resampled image may take.
+    /// that resampled image may take, 16 a point.
     /// - Throws: `ImageOperationError.invalidDisc` for a non-finite position or a radius that is not finite and positive,
     ///   or a disc or position of more than 2^31 pixels across or 2^53 pixels from the origin,
     ///   `discOutsideImage` for `.raise` at the border; with `interpolate`, what `interpolated(samplingX:samplingY:)`
