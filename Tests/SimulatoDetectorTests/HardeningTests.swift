@@ -100,6 +100,8 @@ struct DetectorHardeningTests {
         #expect(throws: SimulatoError.self) {
             try STEM.checkMemory(small, detectors: annular, probe: probe, limit: 143)
         }
+        // The default is what a Mac always had: half of its memory.
+        #expect(SimulatoMemory.defaultLimit == Int(ProcessInfo.processInfo.physicalMemory / 2))
         // The caller's limit reaches the scans and the run, built and unbuilt.
         let (otherProbe, unbuilt) = try WavesDetectorRefusalTests.setup()
         #expect(try STEM.scan(probe: probe, potentials: [potential], scan: small, detectors: annular, memoryLimit: 144).count == 1)
