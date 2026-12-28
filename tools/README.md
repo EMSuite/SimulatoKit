@@ -30,7 +30,8 @@ git checkout -- Tests Sources                 # put the committed references bac
 
 The Linux reference job (`.github/workflows/references.yml`, weekly and on every PR that touches `tools/pins/`, the
 requirements or the fixtures) runs exactly these two commands on GitHub's Ubuntu runner and fails on any DIFFERS. The
-committed fixtures were written on a Mac; Linux reproduces them to float noise (about 1e-15 relative), which
+committed fixtures were written on a Mac, the latest two (`beam-matrix`, `slab`) on Linux; either reproduces the other to float noise (about 1e-15
+relative), which
 `compare.py` tells apart from a real change (`|a - b| <= 1e-12 + 1e-9 max(|a|, |b|)`; float32 bounds for the arrays
 `tools/pins/float32-arrays.txt` names, each with its reason). `tools/pins/test_compare.py` tests the comparison itself.
 

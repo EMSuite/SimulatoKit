@@ -54,6 +54,25 @@ struct GeneralityTests {
                 == [[0, 1, 1], [1, 1, 1], [2, 1, 1]])
     }
 
+    /// The other half of every test below: where they are skipped, `.metal` says so in a typed error. It never runs on the CPU instead.
+    @Test(.enabled(if: !Multislice.metalIsAvailable, "there is a Metal device"))
+    func withoutAMetalDeviceMetalThrowsAndTheCPURuns() throws {
+        let (lazy, incidents) = try Self.batch(1)
+        let error = #expect(throws: SimulatoError.self) { try Multislice.runBatch(incidents, through: lazy, backend: .metal) }
+        guard case .metalUnavailable = error else {
+            Issue.record("not metalUnavailable: \(String(describing: error))")
+            return
+        }
+        #expect(try Multislice.runBatch(incidents, through: lazy).count == 1)
+    }
+
+    #if targetEnvironment(simulator)
+    /// The Simulator has a Metal device, and it says yes to `MPSSupportsMTLDevice`; opening it for MPSGraph ends the process (#156).
+    @Test func theSimulatorHasNoMetalEngine() {
+        #expect(!Multislice.metalIsAvailable)
+    }
+    #endif
+
     @Test(.enabled(if: Multislice.metalIsAvailable, "no Metal device"))
     func metalBatchingAndShapesChangeRoundingOnly() throws {
         let (lazy, incidents) = try Self.batch(11)

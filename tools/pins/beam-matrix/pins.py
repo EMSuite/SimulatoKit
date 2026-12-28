@@ -42,6 +42,12 @@ TARGET_NM = (5, 20, 50)
 SAMPLINGS = (0.1, 0.15, 0.2)
 
 
+# Where the crystals added here come from. The atoms of cementite and quartz stand off special positions, so a paper states them; the cell edges are
+# within 0.07 % of the paper's. The pins compare the kit with abTEM on one and the same cell, so no result depends on these numbers being the best ones.
+#   Fe3C: atoms of Herbstein and Smuts, Acta Cryst. 17 (1964) 1331.
+#   SiO2, alpha quartz, P3(2)21: atoms of Levien, Prewitt and Weidner, American Mineralogist 65 (1980) 920; the oxygen's z is their 0.1191 plus 2/3, for the
+#   origin ASE gives space group 154.
+#   Au, MgO, Zr, WS2 and TiO2 (rutile): the usual room-temperature cells, rounded; no single paper.
 def structures():
     s = {k: v for k, v in slab.structures().items() if k in ("Al", "Si", "Cu", "Fe", "Mg", "SrTiO3")}
     s["Au"] = bulk("Au", "fcc", a=4.078, cubic=True)

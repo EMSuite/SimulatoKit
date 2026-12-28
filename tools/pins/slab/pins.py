@@ -209,8 +209,8 @@ def reference_unit(atoms, R, repetitions):
 
 
 def in_fixed_order(unit):
-    """The unit with its atoms in one order on every machine: a coordinate on the far face written at 0, then sorted by Z, z,
-    y, x at 1e-6 A. abTEM's own order follows coordinates that tie, so the last bit of a matrix product (the BLAS kernel the
+    """The unit with its atoms in one order on every machine: a coordinate on the far face moved by one box to
+    the near face (0 to rounding: some come out at -5e-15 A), then sorted by Z, z, y, x at 1e-6 A. abTEM's own order follows coordinates that tie, so the last bit of a matrix product (the BLAS kernel the
     CPU gets) decides it. The kit's test compares the atoms as a set."""
     box = np.array(unit["box"])
     p = np.array(unit["positions"])

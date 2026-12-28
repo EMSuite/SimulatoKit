@@ -119,7 +119,7 @@ runs in float32 on the GPU (MPSGraph) behind the same API: for a `Potential` the
 slice by slice, the transmission functions always are, the wave stays on the device, and scans build their probes and
 diffraction intensities there too; one compiled step is encoded per slice, and the command buffer is committed per chunk of
 about 50 to 150 ms, so two Metal runs interleave between chunks. Without a Metal
-device it throws `SimulatoError.metalUnavailable` (`Multislice.metalIsAvailable` tells beforehand). The registered
+device that the kit can use (none at all, or the one of the iPad Simulator) it throws `SimulatoError.metalUnavailable` (`Multislice.metalIsAvailable` tells beforehand). The registered
 tolerances of Metal against the CPU: exit wave 1e−4, intensity, diffraction pattern and detector images 2e−4 relative to
 the maximum, total intensity 1.5e−6 per slice, up to 100 slices and 1024² (`MetalAccuracy.registered.covers(nx:ny:slices:)`
 tells whether a run lies inside; beyond, it runs outside the tested tolerance); measured, the wave
