@@ -13,7 +13,7 @@ import SimulatoProbe
 
 @Suite("Metal against the CPU path",
        .enabled(if: Multislice.metalIsAvailable,
-                "no Metal device (MTLCreateSystemDefaultDevice() returned nil): the Metal path is not tested here"))
+                "no Metal device: the Metal path is not tested here"))
 struct MetalTests {
     /// The total-intensity bound per slice (MPSGraph's float32 FFT round trip loses up to 1.43e−6
     /// of Σ|ψ|² per round trip on the non-zero frequencies; tools/metal-fft-gain).
