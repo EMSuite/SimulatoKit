@@ -133,13 +133,15 @@ public struct STEMRun: Sendable {
     /// the result so far and call again to go on. A run paused any number of times gives the numbers of one that ran
     /// through, and builds each configuration's potential once.
     ///
-    /// `pause` gets the progress after every round of positions on `.cpu` (one per thread) and after every batch on `.metal`
+    /// `pause` gets the progress after every round of positions on `.cpu` (one per thread, fewer when
+    /// `ExecutionOptions.scanChunkBytes` holds fewer) and after every batch on `.metal`
     /// (`ExecutionOptions.metalBatchBytes`: some seconds for a thick specimen on a large grid; a cancel ends the batch
     /// sooner and drops it). It is called on the thread that runs the scan, however short the time since the last call. To
     /// give an image every second, compare the clock with a deadline in it. `ExecutionOptions.progressInterval` limits the
     /// calls of `progress` within one call of `advance`.
     ///
-    /// Between two calls the run holds the transmission functions of the configuration under way (on the GPU for `.metal`).
+    /// Between two calls the run holds the built potential of the configuration under way and its transmission functions (on
+    /// the GPU for `.metal`).
     /// Copies of a paused run share them: the first to go on takes them, another builds its own.
     /// - Throws: as ``run(progress:)``.
     public mutating func advance(pausingWhen pause: (SimulationProgress) -> Bool,
@@ -172,8 +174,8 @@ public struct STEMRun: Sendable {
         }
     }
 
-    /// Frees the memory a paused run holds (the transmission functions of its configuration, FFT plans), for every copy of
-    /// it: for a scan that waits while something else needs the memory. The run goes on from where it paused and builds
+    /// Frees the memory a paused run holds (the potential of its configuration, its transmission functions, FFT
+    /// plans), for every copy of it: for a scan that waits while something else needs the memory. The run goes on from where it paused and builds
     /// them again.
     public mutating func releasePreparation() {
         _ = kept?.take()
@@ -233,9 +235,8 @@ public struct STEMRun: Sendable {
                 }
                 completedPositions = first + base + waves.count
                 reporter.report(snapshot(.scanning))
-                paused = pause(snapshot(.scanning))
-                return !paused
             }
+            paused = pause(snapshot(.scanning))
         }
         return paused
     }

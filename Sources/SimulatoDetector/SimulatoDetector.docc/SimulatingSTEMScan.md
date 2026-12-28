@@ -146,9 +146,9 @@ let value = try OffsetDisc(centre: .zero, radius: 10).detect(flat)
 
 ### Backends and memory
 
-`STEM.scan` also takes an `options:` parameter of type `ExecutionOptions` (SimulatoMultislice). It sets the CPU thread cap, the Metal batch memory and the size of the chunk of positions held at once (`scanChunkBytes`); `ExecutionOptions.standard` is the default.
+`STEM.scan` also takes an `options:` parameter of type `ExecutionOptions` (SimulatoMultislice). It sets the CPU thread cap, the Metal batch memory and the most bytes of waves a CPU scan holds at once (`scanChunkBytes`); `ExecutionOptions.standard` is the default.
 
-On `.cpu` the positions run in chunks and in parallel on at most 8 threads, in rounds of one position per thread. On `.metal` the probes, the transmissions and the diffraction intensities are computed on the GPU in batches (see `Metal on Apple GPUs: pitfalls and design` in SimulatoMultislice). Results from the two backends agree within the registered bounds; use `.cpu` as the reference in tests.
+On `.cpu` the positions run in parallel on at most 8 threads, in rounds of one position per thread. On `.metal` the probes, the transmissions and the diffraction intensities are computed on the GPU in batches (see `Metal on Apple GPUs: pitfalls and design` in SimulatoMultislice). Results from the two backends agree within the registered bounds; use `.cpu` as the reference in tests.
 
 ### Progress, stopping and continuing
 

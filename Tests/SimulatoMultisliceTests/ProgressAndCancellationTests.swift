@@ -102,10 +102,7 @@ struct ProgressAndCancellationTests {
                                                    seen.deepest.withLock { $0 = max($0, j) }
                                                    if j == 0 { current?.cancel() }
                                                },
-                                               round: { (_: Int, _: [Waves]) -> Bool in
-                                                   seen.rounds.withLock { $0 += 1 }
-                                                   return true
-                                               })
+                                               round: { (_: Int, _: [Waves]) in seen.rounds.withLock { $0 += 1 } })
             }
         }
         let result = await task.result

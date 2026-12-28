@@ -25,8 +25,9 @@ public struct BeamIntensities: Sendable, Hashable {
         /// By the reflection of smallest excitation error |s| of every Laue zone, the one nearest the Ewald sphere, as abTEM
         /// 1.0.10's `index_diffraction_spots`: the rings of the higher-order Laue zones carry their own hkl. A pixel whose
         /// smallest |s| is over `limit` [1/Å] is not listed; nil is abTEM's default `sg_max`, λ g_max, with g_max the
-        /// pattern's largest frequency (`.infinity` lists them all). The error is that of a beam along the zone axis: a
-        /// wave's `tilt` does not enter it, as it does not enter abTEM's unless orientation matrices are passed.
+        /// pattern's largest frequency (`.infinity` sets no limit; |g| stays at most g_max, as in abTEM). The error is that
+        /// of a beam along the zone axis: a wave's `tilt` does not enter it, as it does not enter abTEM's unless orientation
+        /// matrices are passed.
         ///
         /// Past |g| = √(1 / (λ c)), c the repeat along the beam, a higher-order reflection can lie nearer the sphere than the
         /// zero-order one on its pixel, and the pixel takes its name. Ask for ``zeroOrderZone`` to read it by the other.
