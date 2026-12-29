@@ -148,7 +148,7 @@ let value = try OffsetDisc(centre: .zero, radius: 10).detect(flat)
 
 `STEM.scan` also takes an `options:` parameter of type `ExecutionOptions` (SimulatoMultislice). It sets the CPU thread cap, the Metal batch memory and the most bytes of waves a CPU scan holds at once (`scanChunkBytes`); `ExecutionOptions.standard` is the default.
 
-`memoryLimit:` is the most bytes the detector sums and the positions may take together; a larger scan is refused with `SimulatoError.invalidScan` before it starts. The default is half of the machine's memory. An iPad gives an app less than the machine has, so an app there passes its own limit, with room for `measurements()`, which makes a second array of the size of the sums, and for the prepared potential, which a paused run keeps until `releasePreparation()`.
+`memoryLimit:` is the most bytes the detector sums and the positions may take together; a larger scan is refused with `SimulatoError.invalidScan` before it starts. The default is half of the machine's memory. An iPad gives an app less than the machine has, so an app there passes its own limit, with room for `measurements()`, which makes a second array of the size of the sums, and for the prepared potential, which a run holds while it scans and a paused run keeps until `releasePreparation()`.
 
 On `.cpu` the positions run in parallel on at most 8 threads, in rounds of one position per thread. On `.metal` the probes, the transmissions and the diffraction intensities are computed on the GPU in batches (see `Metal on Apple GPUs: pitfalls and design` in SimulatoMultislice). Results from the two backends agree within the registered bounds; use `.cpu` as the reference in tests.
 
